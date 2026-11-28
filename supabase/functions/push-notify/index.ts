@@ -140,18 +140,14 @@ async function fcm(message: Record<string, unknown>): Promise<Result> {
   return { r: gone ? 'gone' : 'fail', why: reason(res.status, text) }
 }
 
+// Data only, high priority: the app shows it itself (push/PushService.kt), on its own loud channels, so it pops up on
+// the screen with sound like WhatsApp, even when the app is closed. (With a "notification" part Android showed it by
+// itself, quietly, on whatever channel the phone had.) Every app version reads title / body / link / image from data.
 function sendAndroid(token: string, n: Note): Promise<Result> {
   const data: Record<string, string> = { title: n.title, body: n.body, kind: n.kind, link: n.link }
   if (n.image) data.image = n.image
-  return fcm({
-    token,
-    notification: { title: n.title, body: n.body, ...(n.image ? { image: n.image } : {}) },
-    data,
-    android: {
-      priority: 'HIGH',
-      notification: { channel_id: n.channel, color: '#1F6B3A', ...(n.tag ? { tag: n.tag } : {}), ...(n.image ? { image: n.image } : {}) },
-    },
-  })
+  if (n.tag) data.tag = n.tag
+  return fcm({ token, data, android: { priority: 'HIGH', ttl: n.channel === 'offers' ? '86400s' : '21600s' } })
 }
 
 /* ---------- iPhone: APNs with a .p8 key (ES256 token, renewed every 40 minutes) ---------- */
