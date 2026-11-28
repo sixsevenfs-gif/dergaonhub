@@ -35,6 +35,7 @@ import AdminWaitlist from './pages/admin/AdminWaitlist.jsx'
 import AdminLogins from './pages/admin/AdminLogins.jsx'
 import AdminDeleteOrders from './pages/admin/AdminDeleteOrders.jsx'
 import AdminWallet from './pages/admin/AdminWallet.jsx'
+import AdminDeal from './pages/admin/AdminDeal.jsx'
 import AdminCarts from './pages/admin/AdminCarts.jsx'
 import AdminSurvey from './pages/admin/AdminSurvey.jsx'
 import FoodHome from './pages/admin/food/FoodHome.jsx'
@@ -110,6 +111,7 @@ export default function App() {
           <Route path="customers/:customerId" element={<AdminCustomer />} />
           <Route path="carts" element={<AdminCarts />} />
           <Route path="money" element={<AdminWallet />} />
+          <Route path="deal" element={<OwnerOnly><AdminDeal /></OwnerOnly>} />
           <Route path="logins" element={<AdminLogins />} />
           <Route path="waitlist" element={<AdminWaitlist />} />
           <Route path="settings" element={<OwnerOnly><AdminSettings /></OwnerOnly>} />
