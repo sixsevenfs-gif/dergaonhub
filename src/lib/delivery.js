@@ -82,11 +82,11 @@ export function expressStatus(store, now = new Date(), subtotal = null) {
 // charge. Then every grocery order comes within express_minutes while the store is open, with the normal delivery
 // charge only; there is no evening slot or Express choice. Same in the apps (Delivery.swift / Delivery.kt).
 export const quickDelivery = (store) => !!store?.express_on && Number(store?.express_fee ?? 40) <= 0
-const quickLast = (store) => toMinutes(store.close_time) - Number(store.express_minutes ?? 30)
-// Taking 30-minute orders right now? The same window as the database: opening time to closing time minus the minutes.
+const quickLast = (store) => toMinutes(store.close_time)
+// Taking 30-minute orders right now? The same window as the database (update 086): opening time to closing time.
 export function quickOpenNow(store, now = new Date()) {
   const m = now.getHours() * 60 + now.getMinutes()
-  return !store.paused && m >= toMinutes(store.open_time) && m <= quickLast(store)
+  return !store.paused && m >= toMinutes(store.open_time) && m < quickLast(store)
 }
 // "8 AM – 8:30 PM"
 export function quickHoursText(store) {

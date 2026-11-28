@@ -13,7 +13,7 @@ import { useData } from '../../lib/useData.js'
 import { useCart } from '../../lib/cart-context.js'
 import { cleanPhone, fmtTime, nameProblem, phoneProblem, rupee, slotDate, slotText, slotWords } from '../../lib/format.js'
 import { useCartDetails } from '../../lib/useCartDetails.js'
-import { GPS_GOOD_M, GPS_WORST_M, accuracyText, currentPosition, deliveryQuote, deliveryRules, expressStatus, expressTimeText, packagingFee, quickDelivery, quickHoursText, quickOpenNow, validPoint } from '../../lib/delivery.js'
+import { GPS_GOOD_M, GPS_WORST_M, accuracyText, currentPosition, deliveryQuote, deliveryRules, expressStatus, expressTimeText, packagingFee, validPoint } from '../../lib/delivery.js'
 import { getSavedDetails, getSavedLocation, getSavedReceiver, placeName, saveDetails, saveLocation, saveReceiver } from '../../lib/customerLocation.js'
 
 function InputRow({ icon: Icon, label, children, action }) {
@@ -199,9 +199,7 @@ export default function Checkout() {
   }
   // Express (within the hour) only while it is switched on and open; otherwise the evening slot.
   const ex = expressStatus(store, new Date(), subtotal)
-  // 30-minute delivery: every order goes as the free Express (no choice); otherwise as the customer picked.
-  const quick = quickDelivery(store)
-  const express = quick || (wantExpress && ex.ok)
+  const express = wantExpress && ex.ok
   const dRules = deliveryRules(store)
   const quote = deliveryQuote(store, manual ? null : location, subtotal, express, { manual })
   const fee = quote && !quote.tooFar ? quote.fee : null
@@ -261,10 +259,6 @@ export default function Checkout() {
         setError('PIN code has 6 digits. Leave it empty if you are not sure.')
         return
       }
-    }
-    if (quick && !quickOpenNow(store)) {
-      setError(`We deliver from ${quickHoursText(store)}. Please place your order then.`)
-      return
     }
     const address = manual ? joinAddress(addr.parts) : addr.address
     // OTP once per new phone: the number of the person ordering, before placing the order.
@@ -476,22 +470,6 @@ export default function Checkout() {
             </div>
           )}
 
-          {quick ? (
-            // 30-minute delivery: one line, no choice and no extra charge.
-            <div className="space-y-2">
-              <h3 className="px-1 pt-1 text-sm font-semibold">Delivery</h3>
-              <div className={cx('flex w-full items-center gap-3 rounded-xl border p-3', quickOpenNow(store) ? 'border-brand bg-mint-soft' : 'border-line opacity-70')}>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mint text-brand"><Zap size={20} /></span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">Delivery in {expressTimeText(dRules.expressMinutes)}</span>
-                  <span className="block text-xs text-muted">{quickOpenNow(store) ? 'A rider brings it straight to you' : `We deliver ${quickHoursText(store)}. Please order then.`}</span>
-                </span>
-                <span className="shrink-0 text-right text-sm font-semibold">
-                  {quote && !quote.tooFar ? (quote.free ? <span className="text-brand">FREE</span> : rupee(quote.fee)) : ''}
-                </span>
-              </div>
-            </div>
-          ) : (
           <div className="space-y-2">
             <h3 className="px-1 pt-1 text-sm font-semibold">When should we deliver?</h3>
             <button type="button" onClick={() => setWantExpress(false)} className={cx('flex w-full items-center gap-3 rounded-xl border p-3 text-left', !express ? 'border-brand bg-mint-soft' : 'border-line')}>
@@ -521,7 +499,6 @@ export default function Checkout() {
               <span className="shrink-0 text-sm font-semibold">+{rupee(dRules.expressFee)}</span>
             </button>
           </div>
-          )}
 
           {quote && !quote.tooFar && quote.next && quote.next.save > 0 && (
             <Link to="/" className="flex items-center gap-3 rounded-xl bg-mint p-3">
@@ -648,7 +625,7 @@ export default function Checkout() {
               ) : rupee(quote.eveningFee)}
             </span>
           </div>
-          {express && !quick && fee !== null && (
+          {express && fee !== null && (
             <div className="mt-1 flex justify-between text-muted"><span>Express delivery</span><span>{rupee(quote.expressFee)}</span></div>
           )}
           <div className="mt-1 flex justify-between text-muted"><span>Packaging charge</span><span>{rupee(packaging)}</span></div>

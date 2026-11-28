@@ -195,7 +195,7 @@ export default function Cart() {
           <BadgePercent size={16} /> You save {rupee(savings)} on this order
         </p>
       )}
-      {dRules.expressOn && dRules.expressFee > 0 && <p className="mt-1 text-right text-xs text-muted">⚡ Need it sooner? Choose Express ({rupee(dRules.expressFee)}) at checkout</p>}
+      {dRules.expressOn && <p className="mt-1 text-right text-xs text-muted">⚡ Need it sooner? Choose Express ({rupee(dRules.expressFee)}) at checkout</p>}
       <RainNotice store={store} className="mt-3" />
 
       <button type="button" disabled={problems.length > 0 || shortBy > 0 || store.paused || quote?.tooFar} onClick={() => navigate('/checkout')} className={`${btnAccent} mt-4 h-14 text-[17px]`}>

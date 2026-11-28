@@ -325,18 +325,17 @@ function SettingsForm({ store }) {
             the normal delivery charge only; the apps and the website show no Evening / Express choice. */}
         {(() => {
           const quickOn = !!v.express_on && Number(v.express_fee ?? 40) <= 0
-          const mins = Number(v.express_minutes ?? 30) || 30
           const last = (() => {
             const [h, m] = String(v.close_time || '21:00').split(':').map(Number)
-            const t = h * 60 + m - mins
+            const t = h * 60 + m
             return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
           })()
           return (
             <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
               <div className="flex items-start justify-between gap-3">
                 <span className="text-sm">
-                  <b>⚡ 30-minute delivery</b>
-                  <span className="block text-neutral-600">Every grocery order is delivered within the minutes below, with the normal delivery charge only (no extra charge, no evening slot, no Express choice). Orders are taken while the store is open.</span>
+                  <b>⚡ 30-minute delivery <span className="ml-1 rounded-full bg-emerald-200 px-2 py-0.5 text-[11px] font-bold text-emerald-900">Apps only</span></b>
+                  <span className="block text-neutral-600">In the Android and iPhone apps, every grocery order is delivered within the minutes below, with the normal delivery charge only (no extra charge, no evening slot, no Express choice). Orders are taken while the store is open. The website stays as it is (evening / Express).</span>
                 </span>
                 {slabsReady && (
                   <Toggle
@@ -354,7 +353,7 @@ function SettingsForm({ store }) {
               {slabsReady && quickOn && (
                 <>
                   <Field label="Deliver within (minutes)"><input type="number" min="15" max="240" value={v.express_minutes ?? 30} onChange={set('express_minutes')} className={lfield} /></Field>
-                  <p className="text-xs text-neutral-600">Customers can order from {fmtTime(v.open_time || '08:00')} until {fmtTime(last)} (closing time minus the minutes). Change the opening and closing times above.</p>
+                  <p className="text-xs text-neutral-600">Customers can order from {fmtTime(v.open_time || '08:00')} until {fmtTime(last)} (the closing time). Restaurants in the app open and close inside these hours too. Change the opening and closing times above.</p>
                 </>
               )}
             </div>

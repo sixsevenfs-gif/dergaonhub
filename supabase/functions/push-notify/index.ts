@@ -49,11 +49,18 @@ function groceryNote(kind: string, o: Record<string, any>): Note | null {
   const when = o.delivery_type === 'express' && o.express_by ? `by ${clock(o.express_by)}` : 'this evening'
   const base = { link: `${SITE}/track/${o.order_number}`, kind, channel: 'orders' as const, tag: String(o.order_number) }
   switch (kind) {
-    case 'placed': return {
-      ...base, title: 'Order received 🧾',
-      body: o.payment_method === 'upi_now' && !paid
-        ? `We got your order ${n}. Finish the UPI payment and we will deliver it within 30–45 minutes.`
-        : `We got your order ${n}. We will deliver it within 30–45 minutes.`,
+    case 'placed': {
+      // Update 086: placed while the store was closed: delivered as soon as possible after it opens.
+      const later = o.express_by && new Date(o.express_by).getTime() - new Date(o.created_at).getTime() > 90 * 60_000
+      const promise = later
+        ? `Our store is closed now. We will deliver it as soon as we open, by ${clock(o.express_by)}.`
+        : 'We will deliver it within 30–45 minutes.'
+      return {
+        ...base, title: 'Order received 🧾',
+        body: o.payment_method === 'upi_now' && !paid
+          ? `We got your order ${n}. Finish the UPI payment. ${promise}`
+          : `We got your order ${n}. ${promise}`,
+      }
     }
     case 'confirmed': return { ...base, title: 'Order confirmed ✅', body: `Your order ${n} is confirmed. We will deliver it ${when}.` }
     case 'on_the_way': return { ...base, title: 'Your order is on the way 🛵', body: `Our rider has left with your order ${n}. It will reach you in 10–15 minutes. ${keepReady}` }
