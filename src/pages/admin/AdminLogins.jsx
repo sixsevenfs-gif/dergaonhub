@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy, Download, Phone, ShieldCheck } from 'lucide-react'
 import { WhatsAppIcon } from '../../components/icons.jsx'
+import SourceBadge from '../../components/SourceBadge.jsx'
 import { lbtnOutline, lcard } from '../../components/ui.js'
 import { adminSignups } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
@@ -13,6 +14,11 @@ const RANGES = [
   ['yesterday', 'Yesterday'],
   ['week', 'Last 7 days'],
   ['all', 'All'],
+]
+const WHERE = [
+  ['all', 'Website + apps'],
+  ['web', 'Website'],
+  ['app', 'Apps'],
 ]
 const OTP = [
   ['all', 'All'],
@@ -38,10 +44,14 @@ export default function AdminLogins() {
   const { data: rows = [], error } = useData(adminSignups)
   const [range, setRange] = useState('today')
   const [otp, setOtp] = useState('all')
+  const [where, setWhere] = useState('all')
   const [noOrder, setNoOrder] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const list = rows.filter((r) => inRange(r.first_at, range) && (otp === 'all' || r.verified === (otp === 'yes')) && (!noOrder || r.orders === 0))
+  const sources = (r) => r.sources ?? ['web']
+  const fromApp = (r) => sources(r).some((s) => s !== 'web')
+  const list = rows.filter((r) => inRange(r.first_at, range) && (otp === 'all' || r.verified === (otp === 'yes')) && (!noOrder || r.orders === 0)
+    && (where === 'all' || (where === 'web' ? sources(r).includes('web') : fromApp(r))))
 
   const copyNumbers = async () => {
     await navigator.clipboard.writeText(list.map((r) => `+91${r.phone}`).join(', '))
@@ -49,8 +59,8 @@ export default function AdminLogins() {
     setTimeout(() => setCopied(false), 2000)
   }
   const download = () => {
-    const lines = [['Name', 'Phone', 'OTP verified', 'First login', 'Last login', 'Logins', 'Orders']]
-    for (const r of list) lines.push([r.name, r.phone, r.verified ? 'Yes' : 'No', when(r.first_at), when(r.last_at), r.logins, r.orders])
+    const lines = [['Name', 'Phone', 'Where', 'OTP verified', 'First login', 'Last login', 'Logins', 'Orders']]
+    for (const r of list) lines.push([r.name, r.phone, sources(r).join(' + '), r.verified ? 'Yes' : 'No', when(r.first_at), when(r.last_at), r.logins, r.orders])
     downloadCSV(`jholzo-logins-${range}-${dateStr()}.csv`, lines.map((l) => l.map(csvCell).join(',')).join('\r\n'))
   }
 
@@ -60,7 +70,7 @@ export default function AdminLogins() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-black">Logins</h1>
-        <p className="text-sm text-neutral-600">Everyone who logged in, each number once. Use it to send offers on WhatsApp.</p>
+        <p className="text-sm text-neutral-600">Everyone who logged in on the website or in the Android and iPhone apps, each number once. Use it to send offers on WhatsApp.</p>
       </div>
       {error && (
         <p className="rounded-xl bg-orange-50 p-3 text-sm text-orange-800">Run supabase/migrations/025_signups.sql in Supabase first.</p>
@@ -68,6 +78,9 @@ export default function AdminLogins() {
 
       <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
         {RANGES.map(([k, label]) => <button key={k} type="button" onClick={() => setRange(k)} className={chip(range === k)}>{label}</button>)}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {WHERE.map(([k, label]) => <button key={k} type="button" onClick={() => setWhere(k)} className={chip(where === k)}>{label}</button>)}
       </div>
       <div className="flex flex-wrap gap-2">
         {OTP.map(([k, label]) => <button key={k} type="button" onClick={() => setOtp(k)} className={chip(otp === k)}>{label}</button>)}
@@ -93,6 +106,7 @@ export default function AdminLogins() {
                 {r.verified
                   ? <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-green-100 px-1.5 text-[11px] font-bold text-green-800"><ShieldCheck size={11} /> OTP</span>
                   : <span className="shrink-0 rounded bg-neutral-100 px-1.5 text-[11px] font-bold text-neutral-600">No OTP</span>}
+                {sources(r).map((s) => <SourceBadge key={s} source={s} />)}
               </span>
               <span className="block text-sm text-neutral-500">{r.phone} · {when(r.first_at)}</span>
               <span className="block text-xs text-neutral-500">

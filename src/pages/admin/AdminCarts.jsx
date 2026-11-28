@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Phone } from 'lucide-react'
 import ProductThumb from '../../components/ProductThumb.jsx'
+import SourceBadge from '../../components/SourceBadge.jsx'
 import { WhatsAppIcon } from '../../components/icons.jsx'
 import { lbtnOutline, lcard } from '../../components/ui.js'
 import { adminCarts, getStore, markReminded } from '../../lib/store.js'
@@ -29,7 +30,7 @@ export default function AdminCarts() {
       <div>
         <h1 className="text-2xl font-black">Carts</h1>
         <p className="text-sm text-neutral-600">
-          Customers who added items and left without ordering. Send one reminder, not more. An order clears the cart from this list.
+          Customers who added items and left without ordering, on the website and in the Android and iPhone apps. Send one reminder, not more. An order clears the cart from this list.
         </p>
       </div>
       {error && (
@@ -48,7 +49,7 @@ export default function AdminCarts() {
           <div key={c.phone} className={`${lcard} space-y-3 p-4`}>
             <div className="flex items-start justify-between gap-3">
               <span className="min-w-0">
-                <span className="block font-semibold">{c.name || 'Customer'}</span>
+                <span className="flex flex-wrap items-center gap-1.5 font-semibold">{c.name || 'Customer'} <SourceBadge source={c.source} /></span>
                 <a href={`tel:${c.phone}`} className="flex items-center gap-1 text-sm text-neutral-600 underline"><Phone size={13} /> {c.phone}</a>
               </span>
               <span className="text-right">

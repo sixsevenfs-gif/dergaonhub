@@ -331,13 +331,36 @@ export async function recordVisit() {
 
 // Everyone who logged in, newest first, with how many orders (not cancelled) each number has placed.
 export async function adminSignups() {
-  const [rows, orders] = await Promise.all([
+  const [rows, orders, apps] = await Promise.all([
     sb.from('signups').select('*').order('first_at', { ascending: false }).then(check),
     sb.from('orders').select('customer_phone, ordered_by_phone').neq('status', 'cancelled').then(check),
+    // Logins in the Android and iPhone apps (update 069; test phones and Xcode / Android Studio builds left out).
+    sb.from('app_installs').select('phone, name, platform, first_login_at, last_login_at, logins')
+      .neq('phone', '').eq('env', 'prod').eq('is_test', false).then((r) => r.data ?? [], () => []),
   ])
   const count = {}
   for (const o of orders) for (const ph of new Set([o.customer_phone, o.ordered_by_phone].filter(Boolean))) count[ph] = (count[ph] ?? 0) + 1
-  return rows.map((r) => ({ ...r, orders: count[r.phone] ?? 0 }))
+  // One row per number: where they logged in (website and / or the apps), the first and the last login of all.
+  const byPhone = new Map(rows.map((r) => [r.phone, { ...r, sources: ['web'] }]))
+  for (const a of apps) {
+    if (!/^[0-9]{10}$/.test(a.phone ?? '')) continue
+    const first = a.first_login_at ?? a.last_login_at
+    const last = a.last_login_at ?? first
+    const r = byPhone.get(a.phone)
+    if (r) {
+      if (!r.sources.includes(a.platform)) r.sources.push(a.platform)
+      if (first && first < r.first_at) r.first_at = first
+      if (last && last > r.last_at) r.last_at = last
+      r.logins += a.logins ?? 0
+      r.verified = true
+      if (!r.name && a.name) r.name = a.name
+    } else if (first) {
+      byPhone.set(a.phone, { phone: a.phone, name: a.name ?? '', verified: true, first_at: first, last_at: last, logins: a.logins ?? 1, sources: [a.platform] })
+    }
+  }
+  return [...byPhone.values()]
+    .map((r) => ({ ...r, orders: count[r.phone] ?? 0 }))
+    .sort((a, b) => (a.first_at < b.first_at ? 1 : -1))
 }
 
 export async function updateMyName(name) {
