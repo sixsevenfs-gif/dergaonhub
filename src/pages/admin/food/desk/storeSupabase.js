@@ -117,11 +117,69 @@ export const supabaseStore = {
   },
 
   // Cover and dish photos: the public "food" bucket, so the app can show them later.
+  // 1000 pixels and under 90 KB: sharp in the app, quick on a slow phone network (before: 1400 px, up to 320 KB).
   async uploadPhoto(restaurantId, file, prefix) {
-    const blob = await shrinkPhoto(file, 1400, 320)
+    const blob = await shrinkPhoto(file, 1000, 90)
     const path = `${restaurantId}/${prefix}-${Date.now()}.jpg`
-    check(await sb.storage.from('food').upload(path, blob, { contentType: 'image/jpeg' }))
+    check(await sb.storage.from('food').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }))
     return path
+  },
+  // Every cover and dish photo saved before the smaller size: made small the same way, in this browser. A new file
+  // takes the place of the old one in the restaurant or dish, then the old file is deleted. Photos already small are
+  // left as they are, so pressing it again does nothing harmful.
+  async lightenPhotos(onProgress = () => {}) {
+    const restaurants = check(await sb.from('food_restaurants').select('id, cover_photo, cover_photos'))
+    const items = check(await sb.from('food_menu_items').select('id, photo').not('photo', 'is', null).neq('photo', ''))
+    const paths = [...new Set([
+      ...restaurants.flatMap((r) => [r.cover_photo, ...(r.cover_photos ?? [])]),
+      ...items.map((i) => i.photo),
+    ].filter((p) => p && !/^https?:/.test(p)))]
+    const moved = {}
+    let before = 0
+    let after = 0
+    for (let i = 0; i < paths.length; i++) {
+      onProgress(i, paths.length)
+      const path = paths[i]
+      try {
+        const res = await fetch(this.photoUrl(path), { cache: 'no-store' })
+        if (!res.ok) continue
+        const blob = await res.blob()
+        if (blob.size <= 100 * 1024) continue
+        const small = await shrinkPhoto(new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' }), 1000, 90)
+        if (small.size > blob.size * 0.8) continue
+        const next = `${path.replace(/\.[a-z]+$/i, '')}-s${Date.now()}.jpg`
+        check(await sb.storage.from('food').upload(next, small, { contentType: 'image/jpeg', cacheControl: '31536000' }))
+        moved[path] = next
+        before += blob.size
+        after += small.size
+      } catch {
+        // This one stays as it was; the rest go on.
+      }
+    }
+    onProgress(paths.length, paths.length)
+    const swap = (p) => moved[p] ?? p
+    const replaced = new Set()
+    for (const r of restaurants) {
+      const covers = r.cover_photos ?? []
+      if (![r.cover_photo, ...covers].some((p) => moved[p])) continue
+      const patch = { cover_photo: swap(r.cover_photo) || r.cover_photo }
+      if (r.cover_photos) patch.cover_photos = covers.map(swap)
+      const { error } = await sb.from('food_restaurants').update(patch).eq('id', r.id)
+      if (!error) [r.cover_photo, ...covers].forEach((p) => p && moved[p] && replaced.add(p))
+    }
+    for (const it of items) {
+      if (!moved[it.photo]) continue
+      const { error } = await sb.from('food_menu_items').update({ photo: moved[it.photo] }).eq('id', it.id)
+      if (!error) replaced.add(it.photo)
+    }
+    // Old files go only when every row now points at the new one (a photo used twice must be replaced in both).
+    const stillUsed = new Set([
+      ...restaurants.flatMap((r) => [r.cover_photo, ...(r.cover_photos ?? [])].filter((p) => moved[p] && !replaced.has(p))),
+      ...items.filter((it) => moved[it.photo] && !replaced.has(it.photo)).map((it) => it.photo),
+    ])
+    const old = [...replaced].filter((p) => !stillUsed.has(p))
+    if (old.length) await sb.storage.from('food').remove(old)
+    return { photos: Object.keys(moved).length, beforeKB: Math.round(before / 1024), afterKB: Math.round(after / 1024) }
   },
   async removePhoto(path) {
     if (path) await sb.storage.from('food').remove([path])

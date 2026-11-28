@@ -27,6 +27,7 @@ function List() {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
   const [busy, setBusy] = useState('')
+  const [lighten, setLighten] = useState(null)
 
   const load = useCallback(() => store.listRestaurants().then(setRows).catch((e) => { setRows([]); toast(e) }), [toast])
   useEffect(() => {
@@ -43,6 +44,19 @@ function List() {
       toast(e)
       setBusy('')
     }
+  }
+
+  // Photos saved before the smaller size: made small so the app shows them quickly, even on a slow network.
+  async function lightenAll() {
+    setLighten({ done: 0, total: 0 })
+    try {
+      const r = await store.lightenPhotos((done, total) => setLighten({ done, total }))
+      toast(r.photos ? `${r.photos} photos made smaller: ${r.beforeKB} KB → ${r.afterKB} KB. The app shows them faster now.` : 'All food photos are small already.')
+      load()
+    } catch (e) {
+      toast(e)
+    }
+    setLighten(null)
   }
 
   // On: Live (needs the FSSAI number). Off: Paused, it leaves the app at once; its menu and photos stay.
@@ -94,6 +108,16 @@ function List() {
         {STATUSES.filter((s) => s.id !== 'live').map((s) => (
           <button key={s.id} type="button" onClick={() => setFilter(s.id)} className={chip(filter === s.id)}>{s.label} ({count(s.id)})</button>
         ))}
+      </div>
+
+      <div className={`${lcard} flex items-center gap-3 p-3`}>
+        <p className="min-w-0 flex-1 text-sm text-neutral-600">
+          <b className="text-neutral-900">Faster photos in the app.</b> Makes every cover and dish photo saved before
+          today small (under 90 KB), so they show quickly even on a slow network. New photos are saved small already.
+        </p>
+        <button type="button" onClick={lightenAll} disabled={!!lighten} className={`${lbtnDark} shrink-0 px-3 text-sm`}>
+          {lighten ? (lighten.total ? `${lighten.done}/${lighten.total}…` : 'Starting…') : 'Make small'}
+        </button>
       </div>
 
       {rows === null && <p className="text-sm text-neutral-500">Loading…</p>}

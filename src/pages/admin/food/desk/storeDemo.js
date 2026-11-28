@@ -206,6 +206,11 @@ export const demoStore = {
     save()
     return path
   },
+  // The demo saves photos small already.
+  async lightenPhotos(onProgress = () => {}) {
+    onProgress(1, 1)
+    return { photos: 0, beforeKB: 0, afterKB: 0 }
+  },
   async removePhoto(path) {
     const d = load()
     delete d.photos[path]
