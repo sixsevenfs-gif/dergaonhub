@@ -21,17 +21,26 @@ export function deliveryRules(store) {
     midFee: n(store?.mid_order_fee, 11), freeAbove: n(store?.free_delivery_above, 299),
     expressOn: !!store?.express_on, expressFee: n(store?.express_fee, 40), expressMinutes: n(store?.express_minutes, 60),
     expressFrom: store?.express_from || '10:00', expressUntil: store?.express_until || '16:00',
+    // Update 082: from farFrom km the charge grows step by step up to farFee at the farthest delivery (maxKm).
+    farFrom: n(store?.far_from_km, 5), farFee: n(store?.far_fee, 0), maxKm: n(store?.max_delivery_km, 8),
   }
+}
+
+// The charge at this road distance: `near` up to farFrom km, then step by step up to `far` at maxKm (update 082).
+// Same as far_delivery_fee() in the database. No km (address typed by hand): the near charge.
+export function farFee(near, far, km, { farFrom = 5, maxKm = 8 } = {}) {
+  if (km == null || km <= farFrom || maxKm <= farFrom || !(far > near)) return near
+  return Math.round(near + ((Math.min(km, maxKm) - farFrom) / (maxKm - farFrom)) * (far - near))
 }
 
 // Evening (5–8 PM) delivery charge by items total: ₹40 below ₹99, ₹11 up to ₹298, FREE from ₹299.
 // "Free delivery (launch offer)" makes the ₹11 slab free too; small orders always pay.
 // Same rule as evening_delivery_fee() in the database.
-export function eveningFee(store, subtotal) {
+export function eveningFee(store, subtotal, km = null) {
   const r = deliveryRules(store)
   if (subtotal < r.smallBelow) return r.smallFee
   if (store.free_delivery || subtotal >= r.freeAbove) return 0
-  return r.midFee
+  return farFee(r.midFee, r.farFee, km, r)
 }
 
 // Delivery to the customer's pin. Distance only decides whether we deliver (max_delivery_km);
@@ -44,11 +53,11 @@ export function deliveryQuote(store, point, subtotal = null, express = false, { 
   if (km != null && km > store.max_delivery_km) return { km, fee: null, tooFar: true }
   if (subtotal == null) return { km, fee: null, tooFar: false }
   const r = deliveryRules(store)
-  const evening = eveningFee(store, subtotal)
-  const fullFee = subtotal < r.smallBelow ? r.smallFee : subtotal < r.freeAbove ? r.midFee : 0
+  const evening = eveningFee(store, subtotal, km)
+  const fullFee = subtotal < r.smallBelow ? r.smallFee : subtotal < r.freeAbove ? farFee(r.midFee, r.farFee, km, r) : 0
   const expressFee = express ? r.expressFee : 0
   const next = subtotal < r.smallBelow
-    ? { addMore: r.smallBelow - subtotal, save: evening - eveningFee(store, r.smallBelow) }
+    ? { addMore: r.smallBelow - subtotal, save: evening - eveningFee(store, r.smallBelow, km) }
     : evening > 0 ? { addMore: r.freeAbove - subtotal, save: evening } : null
   return { km, fee: evening + expressFee, eveningFee: evening, expressFee, fullFee, free: evening === 0, tooFar: false, next }
 }

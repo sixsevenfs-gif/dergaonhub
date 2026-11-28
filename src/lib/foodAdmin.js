@@ -278,7 +278,9 @@ export async function foodPayoutHistory(restaurantId) {
 export async function foodSettings() {
   if (!sb) return { food_leave_minutes: 10, ...demo.settings }
   const ask = (cols) => sb.from('store_settings').select(cols.join(',')).eq('id', 1).maybeSingle()
-  let { data, error } = await ask([...Object.keys(FOOD_SETTING_DEFAULTS), 'food_leave_minutes'])
+  let { data, error } = await ask([...Object.keys(FOOD_SETTING_DEFAULTS), 'food_leave_minutes', 'food_far_fee', 'far_from_km', 'max_delivery_km'])
+  // Before update 082 there is no far fee.
+  if (error && /food_far_fee|far_from_km/.test(error.message)) ({ data, error } = await ask([...Object.keys(FOOD_SETTING_DEFAULTS), 'food_leave_minutes']))
   // Before update 073 there is no food_leave_minutes: the rest still works (the page hides that field).
   if (error && /food_leave_minutes/.test(error.message)) ({ data, error } = await ask(Object.keys(FOOD_SETTING_DEFAULTS)))
   if (error) {
@@ -333,6 +335,8 @@ export async function saveFoodSettings(values) {
     food_platform_fee: Math.max(0, Math.round(Number(values.food_platform_fee) || 0)),
     food_gst_percent: Math.min(28, Math.max(0, Math.round((Number(values.food_gst_percent) || 0) * 100) / 100)),
     // Update 073: minutes between "restaurant has the order" and the rider leaving for it.
+    // Update 082: the food delivery fee at the farthest delivery (it grows from far_from_km).
+    ...(values.food_far_fee !== undefined ? { food_far_fee: Math.max(0, Math.round(Number(values.food_far_fee) || 0)) } : {}),
     ...(values.food_leave_minutes !== undefined ? { food_leave_minutes: Math.min(60, Math.max(0, Math.round(Number(values.food_leave_minutes) || 0))) } : {}),
   }
   if (!sb) {

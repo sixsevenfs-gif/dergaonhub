@@ -6,7 +6,7 @@ import Toggle from '../../components/Toggle.jsx'
 import LocationPicker from '../../components/LocationPicker.jsx'
 import { lbtnDanger, lbtnDark, lbtnOutline, lcard, lfield, lfieldBase } from '../../components/ui.js'
 import { adminAddRider, adminListRiders, getAutoRider, getCostRules, getPrivateSettings, getStore, resetDemo, saveCostRules, savePrivateSettings, saveStore, setAutoRider, setRiderActive } from '../../lib/store.js'
-import { currentPosition, deliveryRules, packagingFee } from '../../lib/delivery.js'
+import { currentPosition, deliveryRules, packagingFee, farFee } from '../../lib/delivery.js'
 import { placeName } from '../../lib/customerLocation.js'
 import { countHouses, savedHouseCount } from '../../lib/houses.js'
 import { rupee } from '../../lib/format.js'
@@ -302,6 +302,20 @@ function SettingsForm({ store }) {
           <Field label="FREE delivery from ₹"><input type="number" min="0" disabled={!slabsReady} value={v.free_delivery_above ?? 299} onChange={set('free_delivery_above')} className={lfield} /></Field>
           <Field label="In between pays ₹"><input type="number" min="0" disabled={!slabsReady} value={v.mid_order_fee ?? 11} onChange={set('mid_order_fee')} className={lfield} /></Field>
         </div>
+        {v.far_fee !== undefined && (
+          <div className="space-y-2 rounded-xl border border-neutral-200 p-3">
+            <p className="text-sm font-bold">Far customers (update 082)</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Far from (km)" hint="Food uses this too"><input type="number" min="0" step="0.5" value={v.far_from_km ?? 5} onChange={set('far_from_km')} className={lfield} /></Field>
+              <Field label={`"In between" fee at ${v.max_delivery_km || 8} km ₹`}><input type="number" min="0" value={v.far_fee ?? 29} onChange={set('far_fee')} className={lfield} /></Field>
+            </div>
+            <p className="text-xs text-neutral-600">
+              Up to {v.far_from_km ?? 5} km: {rupee(dr.midFee)}. Then it grows bit by bit with the distance:
+              {' '}{[5.5, 6, 6.5, 7, 7.5, 8].filter((k) => k > Number(v.far_from_km ?? 5) && k <= Number(v.max_delivery_km || 8)).map((k) => `${k} km ${rupee(farFee(dr.midFee, Number(v.far_fee) || 0, k, { farFrom: Number(v.far_from_km ?? 5), maxKm: Number(v.max_delivery_km) || 8 }))}`).join(' · ')}.
+              FREE from {rupee(dr.freeAbove)} stays free at any distance; small orders pay {rupee(dr.smallFee)} as before.
+            </p>
+          </div>
+        )}
         <p className="rounded-xl bg-neutral-100 p-3 text-sm">
           Below {rupee(dr.smallBelow)} → {rupee(dr.smallFee)} · {rupee(dr.smallBelow)}–{rupee(dr.freeAbove - 1)} → {v.free_delivery ? 'FREE (launch offer)' : rupee(dr.midFee)} · {rupee(dr.freeAbove)}+ → FREE
           <span className="block text-xs text-neutral-500">Evening orders go in one round, so each costs you about ₹4–5 in petrol. Customers see "Add ₹X more for FREE delivery".</span>

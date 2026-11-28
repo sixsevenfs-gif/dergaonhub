@@ -160,6 +160,7 @@ export async function saveStore(data) {
     ...(data.small_order_below === undefined ? {} : { small_order_below: Number(data.small_order_below) || 0, small_order_fee: Number(data.small_order_fee) || 0 }), // after 007
     ...(data.riders_confirm === undefined ? {} : { riders_confirm: !!data.riders_confirm }), // after 032
     ...(data.upi_on === undefined ? {} : { upi_on: !!data.upi_on }), // after 035
+    ...(data.far_fee === undefined ? {} : { far_from_km: Math.max(0, Number(data.far_from_km) || 0), far_fee: wholeRupees(data.far_fee) }), // after 082
     ...(data.riders_buy === undefined ? {} : { riders_buy: !!data.riders_buy }), // after 048
     ...(data.app_orders_live === undefined ? {} : { app_orders_live: !!data.app_orders_live }), // after 050
     updated_at: now(),

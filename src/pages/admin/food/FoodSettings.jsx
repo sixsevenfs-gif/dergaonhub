@@ -4,6 +4,7 @@ import { lbtnDark, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { rupee } from '../../../lib/format.js'
 import { foodSettings, saveFoodSettings } from '../../../lib/foodAdmin.js'
+import { farFee } from '../../../lib/delivery.js'
 import { NeedsUpdate } from './FoodBits.jsx'
 
 const FIELDS = [
@@ -63,6 +64,22 @@ export default function FoodSettings() {
           </label>
         ))}
       </div>
+      {form.food_far_fee !== undefined && (
+        <div className={`${lcard} space-y-1 p-4`}>
+          <label className="block">
+            <span className="text-sm font-semibold">Delivery fee at {Number(form.max_delivery_km) || 8} km (₹)</span>
+            <input className={`${lfield} mt-1`} inputMode="numeric" value={form.food_far_fee ?? ''}
+              onChange={(e) => setForm({ ...form, food_far_fee: e.target.value.replace(/[^0-9]/g, '') })} />
+            <span className="mt-1 block text-xs text-neutral-500">
+              Up to {Number(form.far_from_km) || 5} km the delivery fee is {rupee(Number(form.food_delivery_fee) || 0)}; from there it grows bit by bit with the
+              distance up to this at {Number(form.max_delivery_km) || 8} km:{' '}
+              {[5.5, 6, 6.5, 7, 7.5, 8].filter((k) => k > (Number(form.far_from_km) || 5) && k <= (Number(form.max_delivery_km) || 8))
+                .map((k) => `${k} km ${rupee(farFee(Number(form.food_delivery_fee) || 0, Number(form.food_far_fee) || 0, k, { farFrom: Number(form.far_from_km) || 5, maxKm: Number(form.max_delivery_km) || 8 }))}`).join(' · ')}.
+              Free delivery from {rupee(Number(form.food_free_delivery_above) || 0)} stays free at any distance. (The "far from" km is in Admin → Settings.)
+            </span>
+          </label>
+        </div>
+      )}
       {form.food_leave_minutes !== undefined && (
         <div className={`${lcard} space-y-1 p-4`}>
           <label className="block">
