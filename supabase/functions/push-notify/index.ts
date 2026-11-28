@@ -7,6 +7,8 @@
 //  2. Offers and news, from Admin → App → Notifications: { campaign: <id> } with the owner's login; scheduled
 //     ones (update 078) from the database's timer: { scheduled: <id> }.
 //  3. Answers in Help & support (update 069), from a database trigger: { support_message: <id> }.
+//  4. New orders for the Partner app (update 083), from database triggers: { partner: 'orders' | 'food_orders', id, event }.
+//     A silent, high-priority message wakes the riders' Partner apps; the app itself reads the orders and rings.
 //
 // Deploy:  npx supabase functions deploy push-notify --no-verify-jwt --project-ref <ref> --use-api
 // Secrets: FCM_SERVICE_ACCOUNT = the whole JSON key of a Firebase service account (Android)
@@ -102,30 +104,54 @@ async function googleToken(sa: { client_email: string; private_key: string }) {
   return google
 }
 
-async function sendAndroid(token: string, n: Note): Promise<'ok' | 'gone' | 'fail'> {
+type Result = { r: 'ok' | 'gone' | 'fail'; why?: string }
+
+// Firebase's answer in a few words, for the admin and for net._http_response ("why didn't it go?").
+const reason = (status: number, text: string) => {
+  try {
+    const e = JSON.parse(text).error
+    const code = (e?.details ?? []).map((d: { errorCode?: string }) => d.errorCode).find(Boolean)
+    return `${status} ${code ?? e?.status ?? ''}: ${String(e?.message ?? '').slice(0, 160)}`.trim()
+  } catch {
+    return `${status}: ${text.slice(0, 160)}`
+  }
+}
+
+async function fcm(message: Record<string, unknown>): Promise<Result> {
   const raw = Deno.env.get('FCM_SERVICE_ACCOUNT')
-  if (!raw) return 'fail'
-  const sa = JSON.parse(raw)
-  const data: Record<string, string> = { title: n.title, body: n.body, kind: n.kind, link: n.link }
-  if (n.image) data.image = n.image
+  if (!raw) return { r: 'fail', why: 'The FCM_SERVICE_ACCOUNT secret is not set in Supabase.' }
+  let sa: { project_id: string; client_email: string; private_key: string }
+  try {
+    sa = JSON.parse(raw)
+  } catch {
+    return { r: 'fail', why: 'The FCM_SERVICE_ACCOUNT secret is not the whole JSON key file.' }
+  }
   const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${await googleToken(sa)}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: {
-        token,
-        notification: { title: n.title, body: n.body, ...(n.image ? { image: n.image } : {}) },
-        data,
-        android: {
-          priority: 'HIGH',
-          notification: { channel_id: n.channel, color: '#1F6B3A', ...(n.tag ? { tag: n.tag } : {}), ...(n.image ? { image: n.image } : {}) },
-        },
-      },
-    }),
+    body: JSON.stringify({ message }),
   })
-  if (res.ok) return 'ok'
-  // Uninstalled app or old token: forget it.
-  return res.status === 404 || (res.status === 400 && /registration|UNREGISTERED|INVALID_ARGUMENT/i.test(await res.text())) ? 'gone' : 'fail'
+  if (res.ok) return { r: 'ok' }
+  const text = await res.text()
+  // Only an uninstalled app or a token that is no token at all is forgotten. Anything else (a wrong Firebase project,
+  // a bad picture link, Firebase busy) keeps the token: before update 083 every "INVALID_ARGUMENT" deleted it, and the
+  // app never saved it again, so that phone got nothing from then on.
+  const gone = res.status === 404 || /UNREGISTERED/.test(text) || /registration token is not a valid/i.test(text)
+  return { r: gone ? 'gone' : 'fail', why: reason(res.status, text) }
+}
+
+function sendAndroid(token: string, n: Note): Promise<Result> {
+  const data: Record<string, string> = { title: n.title, body: n.body, kind: n.kind, link: n.link }
+  if (n.image) data.image = n.image
+  return fcm({
+    token,
+    notification: { title: n.title, body: n.body, ...(n.image ? { image: n.image } : {}) },
+    data,
+    android: {
+      priority: 'HIGH',
+      notification: { channel_id: n.channel, color: '#1F6B3A', ...(n.tag ? { tag: n.tag } : {}), ...(n.image ? { image: n.image } : {}) },
+    },
+  })
 }
 
 /* ---------- iPhone: APNs with a .p8 key (ES256 token, renewed every 40 minutes) ---------- */
@@ -140,8 +166,8 @@ async function appleToken() {
   return apple
 }
 
-async function sendIos(token: string, env: string, n: Note): Promise<'ok' | 'gone' | 'fail'> {
-  if (!Deno.env.get('APNS_KEY') || !Deno.env.get('APNS_KEY_ID')) return 'fail'
+async function sendIos(token: string, env: string, n: Note): Promise<Result> {
+  if (!Deno.env.get('APNS_KEY') || !Deno.env.get('APNS_KEY_ID')) return { r: 'fail', why: 'The APNS_KEY / APNS_KEY_ID secrets are not set in Supabase.' }
   const host = env === 'dev' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
   const res = await fetch(`${host}/3/device/${token}`, {
     method: 'POST',
@@ -160,34 +186,46 @@ async function sendIos(token: string, env: string, n: Note): Promise<'ok' | 'gon
       ...(n.image ? { image: n.image } : {}),
     }),
   })
-  if (res.ok) return 'ok'
-  const reason = await res.text()
-  return res.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(reason) ? 'gone' : 'fail'
+  if (res.ok) return { r: 'ok' }
+  const text = await res.text()
+  const gone = res.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(text)
+  return { r: gone ? 'gone' : 'fail', why: `Apple ${res.status}: ${text.slice(0, 160)}` }
 }
 
 type Target = { token: string; platform: string; env: string }
 
-async function sendAll(targets: Target[], n: Note) {
+async function sendAll(targets: Target[], n: Note | ((t: Target) => Promise<Result>)) {
   let sent = 0
   let failed = 0
+  let error = ''
   const gone: string[] = []
   // A few at a time, so a big list finishes quickly without flooding.
   for (let i = 0; i < targets.length; i += 20) {
-    const results = await Promise.all(targets.slice(i, i + 20).map(async (t) => {
+    const results = await Promise.all(targets.slice(i, i + 20).map(async (t): Promise<[string, Result]> => {
       try {
-        return [t.token, t.platform === 'ios' ? await sendIos(t.token, t.env, n) : await sendAndroid(t.token, n)] as const
-      } catch {
-        return [t.token, 'fail'] as const
+        if (typeof n === 'function') return [t.token, await n(t)]
+        return [t.token, t.platform === 'ios' ? await sendIos(t.token, t.env, n) : await sendAndroid(t.token, n)]
+      } catch (e) {
+        return [t.token, { r: 'fail', why: e instanceof Error ? e.message : String(e) }]
       }
     }))
-    for (const [token, r] of results) {
-      if (r === 'ok') sent++
+    for (const [token, res] of results) {
+      if (res.r === 'ok') sent++
       else failed++
-      if (r === 'gone') gone.push(token)
+      if (res.r === 'gone') gone.push(token)
+      if (res.r === 'fail' && !error) error = res.why ?? 'failed'
     }
   }
   for (const token of gone) await db(`device_tokens?token=eq.${encodeURIComponent(token)}`, { method: 'DELETE' })
-  return { sent, failed, removed: gone.length }
+  return { sent, failed, removed: gone.length, ...(error ? { error } : {}) }
+}
+
+// Customer phones only (update 083: the Partner app has tokens too). Before 083 there is no "app" column: all tokens.
+async function customerTokens(filter: string): Promise<Target[]> {
+  let res = await db(`device_tokens?${filter}&app=eq.customer&select=token,platform,env`)
+  if (!res.ok) res = await db(`device_tokens?${filter}&select=token,platform,env`)
+  const rows = res.ok ? await res.json() : []
+  return Array.isArray(rows) ? rows : []
 }
 
 /* ---------- 1. order updates ---------- */
@@ -209,8 +247,8 @@ async function orderUpdate(table: string, id: string, kind: string) {
   if (!note) return json({ error: 'unknown update' }, 400)
   const phones = [o.customer_phone, o.ordered_by_phone].filter((p: string) => /^[0-9]{10}$/.test(p ?? ''))
   if (!phones.length) return json({ sent: 0 })
-  const targets: Target[] = await (await db(`device_tokens?phone=in.(${phones.join(',')})&select=token,platform,env`)).json()
-  return json(await sendAll(targets, note))
+  const targets = await customerTokens(`phone=in.(${phones.join(',')})`)
+  return json({ phones: phones.length, phones_with_app: targets.length, ...(await sendAll(targets, note)) })
 }
 
 /* ---------- 2. offers and news from the admin ---------- */
@@ -255,7 +293,10 @@ async function sendCampaign(id: string) {
     })
     await db(`push_campaigns?id=eq.${id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'sent', targeted: targets.length ?? 0, sent: result.sent, failed: result.failed, finished_at: new Date().toISOString() }),
+      body: JSON.stringify({
+        status: 'sent', targeted: targets.length ?? 0, sent: result.sent, failed: result.failed,
+        error: result.error ? `Some did not go: ${result.error}`.slice(0, 300) : '', finished_at: new Date().toISOString(),
+      }),
     })
     return json({ targeted: targets.length ?? 0, ...result })
   } catch (e) {
@@ -286,8 +327,49 @@ async function supportAnswer(id: string) {
     body: body.length > 180 ? body.slice(0, 179) + '…' : body,
     link: `${SITE}/help/${t.id}`, kind: 'support', channel: 'orders', tag: `support-${t.ticket_number}`,
   }
-  const targets: Target[] = await (await db(`device_tokens?phone=eq.${t.customer_phone}&select=token,platform,env`)).json()
+  const targets = await customerTokens(`phone=eq.${t.customer_phone}`)
   return json(await sendAll(targets, note))
+}
+
+/* ---------- 4. wake the Partner app for a new order (update 083) ---------- */
+
+// The same people partner_alerts() shows the order to. Food nobody took: every active rider and the owner. Grocery:
+// the owner when it is new; once confirmed, its rider, or every rider while nobody has it.
+async function partnerAlert(table: string, id: string, event: string) {
+  if (!['orders', 'food_orders'].includes(table) || !UUID.test(id) || !/^[a-z]{1,12}$/.test(event)) return json({ error: 'bad request' }, 400)
+  const [o] = await (await db(`${table}?id=eq.${id}&select=id,status,rider_id,created_at${table === 'orders' ? ',dispatch' : ''}`)).json()
+  if (!o) return json({ error: 'order not found' }, 404)
+  if (!['placed', 'confirmed'].includes(o.status) || Date.now() - new Date(o.created_at).getTime() > 20 * 3_600_000) return json({ skipped: 'not open' })
+  const claim = await db('push_sent', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify({ key: `partner:${table}:${id}:${event}:${o.rider_id ?? ''}` }),
+  })
+  if (!claim.ok || (await claim.json()).length === 0) return json({ skipped: 'already sent' })
+  const riders = async () => ((await (await db('riders?active=is.true&role=eq.rider&select=user_id')).json()) as { user_id: string }[]).map((r) => r.user_id)
+  const owners = async () => ((await (await db('admins?select=user_id')).json()) as { user_id: string }[]).map((r) => r.user_id)
+  const users = new Set<string>()
+  if (table === 'food_orders') {
+    if (!o.rider_id) for (const u of [...await riders(), ...await owners()]) users.add(u)
+  } else {
+    if (event === 'new') for (const u of await owners()) users.add(u)
+    if (o.status === 'confirmed') {
+      if (o.rider_id) users.add(o.rider_id)
+      else if (!o.dispatch) for (const u of await riders()) users.add(u)
+    }
+  }
+  const ids = [...users].filter((u) => UUID.test(u))
+  if (!ids.length) return json({ sent: 0 })
+  const res = await db(`device_tokens?app=eq.partner&user_id=in.(${ids.join(',')})&select=token,platform,env`)
+  const targets: Target[] = res.ok ? await res.json() : []
+  // Data only (no notification for Android to show by itself), high priority so it wakes a sleeping phone at once;
+  // after 5 minutes it is no news any more.
+  const kind = table === 'food_orders' ? 'food' : 'grocery'
+  return json({ riders: ids.length, ...(await sendAll(Array.isArray(targets) ? targets : [], (t) => fcm({
+    token: t.token,
+    data: { type: 'new_order', kind, id, event },
+    android: { priority: 'HIGH', ttl: '300s' },
+  }))) })
 }
 
 Deno.serve(async (req) => {
@@ -298,6 +380,7 @@ Deno.serve(async (req) => {
     if (body.campaign) return await campaign(req, String(body.campaign))
     if (body.scheduled) return await scheduled(String(body.scheduled))
     if (body.support_message) return await supportAnswer(String(body.support_message))
+    if (body.partner) return await partnerAlert(String(body.partner), String(body.id ?? ''), String(body.event ?? ''))
     return await orderUpdate(String(body.table ?? ''), String(body.id ?? ''), String(body.kind ?? ''))
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500)

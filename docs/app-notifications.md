@@ -53,3 +53,33 @@ be changed before pressing Send. Nothing goes out without pressing it. It opens 
 
 **Admin → App → Notifications**: anything you write, to everyone with the app, all customers, grocery customers,
 food customers, Android or iPhone only, or chosen numbers.
+Since update 083 these never go to the Partner app.
+
+## Partner app (riders), since update 083
+
+The Partner app (1.2) gets a silent, high-priority message from push-notify. It shows nothing by itself: it wakes the
+app, which reads the orders and rings, even when the app was swiped away or the phone had stopped it.
+
+| When | Whose phone |
+|---|---|
+| A new food order, or a rider gives one back | every active rider, and the owner |
+| A new grocery order | the owner (and, when it is cash and nobody has it yet, every rider) |
+| A grocery order is confirmed and nobody has it | every rider |
+| A grocery order is given to a rider | that rider |
+
+It needs the Android app `com.jholzo.partner` in the same Firebase project and `partner/google-services.json` when the
+APK is built. If a message does not arrive, the app still checks every few seconds, as before.
+
+## When notifications don't arrive
+
+Run in Supabase → SQL Editor:
+
+```sql
+select id, status_code, left(content::text, 300) as answer, created
+from net._http_response order by id desc limit 20;
+```
+
+Each row is one call from the database to push-notify in the last 6 hours. 200 with `"sent":1` = it went out.
+`"phones_with_app":0` = that customer's number has no app logged in. `"error"` says why it failed (for example
+`The FCM_SERVICE_ACCOUNT secret is not set`, or `403 SENDER_ID_MISMATCH`: the Firebase key is from another project).
+401 = push-notify was deployed without `--no-verify-jwt`. No rows at all = pg_net is off (update 083 turns it on).
