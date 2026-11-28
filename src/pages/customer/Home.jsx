@@ -9,7 +9,7 @@ import HeroSlider from '../../components/HeroSlider.jsx'
 import OutOfArea from '../../components/OutOfArea.jsx'
 import RainNotice from '../../components/RainNotice.jsx'
 import { useSavedDelivery } from '../../lib/customerLocation.js'
-import { deliveryQuote, deliveryRules, expressStatus, expressTimeText } from '../../lib/delivery.js'
+import { deliveryQuote, deliveryRules, expressStatus, expressTimeText, quickDelivery } from '../../lib/delivery.js'
 import ProductCard, { ProductTile } from '../../components/ProductCard.jsx'
 import { CategoryIcon } from '../../components/icons.jsx'
 import { CATEGORY_ART, categoryTint } from '../../lib/categoryLook.js'
@@ -213,10 +213,15 @@ export default function Home() {
           ) : (
             <p className="mt-3 flex items-center gap-2 rounded-xl bg-mint-soft px-3 py-2 text-[12px] text-muted">
               <Truck size={16} className="shrink-0 text-brand" />
+              {quickDelivery(store) ? (
+                // 30-minute delivery: the promise first, then when it is free.
+                <span><b className="font-semibold text-brand">Delivery in {expressTimeText(deliveryRules(store).expressMinutes)}</b> · FREE delivery on {rupee(deliveryRules(store).freeAbove)}+</span>
+              ) : (
               <span>
                 <b className="font-semibold text-brand">FREE delivery</b> on {rupee(deliveryRules(store).freeAbove)}+ · {fmtTime(store.slot_start)}–{fmtTime(store.slot_end)}
                 {deliveryRules(store).expressOn && <> · <b className="font-semibold text-[#B7791F]">⚡ Express {expressStatus(store).ok ? `· leaves in ${expressTimeText(deliveryRules(store).expressMinutes)}` : `${fmtTime(deliveryRules(store).expressFrom)} – ${fmtTime(deliveryRules(store).expressUntil)}`}</b></>}
               </span>
+              )}
             </p>
           )}
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Apple, CalendarClock, Download, FlaskConical, LogIn, Search, Smartphone, Trash2, UserCheck, Users } from 'lucide-react'
+import { Apple, CalendarClock, Download, FlaskConical, LogIn, MapPin, Search, Smartphone, Trash2, UserCheck, Users } from 'lucide-react'
 import Toggle from '../../../components/Toggle.jsx'
 import { lbtnDanger, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
@@ -146,6 +146,17 @@ export default function AdminAppUsers() {
                     </p>
                     <p className="text-sm text-neutral-600">{deviceName(i.device_model)} · {i.platform === 'ios' ? 'iOS' : 'Android'} {i.os_version} · app {i.app_version || '?'}</p>
                     <p className="text-xs text-neutral-500">Downloaded {fmtDateTime(i.first_seen_at)} · last open {timeAgo(i.last_seen_at)} · {i.opens} {i.opens === 1 ? 'open' : 'opens'} · {i.logins} {i.logins === 1 ? 'login' : 'logins'}</p>
+                    {/* Update 084: where they were when they used their current location (or pinned their door). */}
+                    {i.place_at && i.place_lat != null && (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-neutral-600">
+                        <MapPin size={12} className="shrink-0 text-emerald-700" />
+                        <span className="font-medium text-neutral-800">{i.place_label || 'Pinned place'}</span>
+                        {i.place_km != null && <span>· {Number(i.place_km)} km from the store</span>}
+                        <span>· {i.place_how === 'pin' ? 'pin moved by hand' : `current location${i.place_accuracy_m ? ` ±${i.place_accuracy_m} m` : ''}`}</span>
+                        <span>· {timeAgo(i.place_at)}</span>
+                        <a href={`https://www.google.com/maps?q=${i.place_lat},${i.place_lng}`} target="_blank" rel="noreferrer" className="font-semibold text-emerald-700 underline">Map</a>
+                      </p>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col gap-1 sm:flex-row">
                     <button type="button" disabled={!!busy} onClick={() => run(`mark${i.id}`, () => markInstalls([i.id], !i.is_test))} className={`${lbtnOutline} h-8 px-2.5 text-xs`}>{i.is_test ? 'Count it' : 'Test'}</button>

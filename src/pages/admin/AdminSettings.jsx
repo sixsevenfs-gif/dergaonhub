@@ -9,7 +9,7 @@ import { adminAddRider, adminListRiders, getAutoRider, getCostRules, getPrivateS
 import { currentPosition, deliveryRules, packagingFee, farFee } from '../../lib/delivery.js'
 import { placeName } from '../../lib/customerLocation.js'
 import { countHouses, savedHouseCount } from '../../lib/houses.js'
-import { rupee } from '../../lib/format.js'
+import { fmtTime, rupee } from '../../lib/format.js'
 import { useData } from '../../lib/useData.js'
 import { CONFIG, DEMO_MODE, LEGAL } from '../../config.js'
 
@@ -321,7 +321,50 @@ function SettingsForm({ store }) {
           <span className="block text-xs text-neutral-500">Evening orders go in one round, so each costs you about ₹4–5 in petrol. Customers see "Add ₹X more for FREE delivery".</span>
         </p>
 
-        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        {/* 30-minute delivery (Nov 2026): Express switched on with no charge. Every order comes within the minutes, with
+            the normal delivery charge only; the apps and the website show no Evening / Express choice. */}
+        {(() => {
+          const quickOn = !!v.express_on && Number(v.express_fee ?? 40) <= 0
+          const mins = Number(v.express_minutes ?? 30) || 30
+          const last = (() => {
+            const [h, m] = String(v.close_time || '21:00').split(':').map(Number)
+            const t = h * 60 + m - mins
+            return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
+          })()
+          return (
+            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-sm">
+                  <b>⚡ 30-minute delivery</b>
+                  <span className="block text-neutral-600">Every grocery order is delivered within the minutes below, with the normal delivery charge only (no extra charge, no evening slot, no Express choice). Orders are taken while the store is open.</span>
+                </span>
+                {slabsReady && (
+                  <Toggle
+                    checked={quickOn}
+                    onChange={(on) => setV({
+                      ...v,
+                      express_on: on,
+                      express_fee: on ? 0 : Number(v.express_fee) > 0 ? v.express_fee : 40,
+                      express_minutes: on && !(Number(v.express_minutes) >= 15 && Number(v.express_minutes) <= 60) ? 30 : v.express_minutes,
+                    })}
+                    label="30-minute delivery"
+                  />
+                )}
+              </div>
+              {slabsReady && quickOn && (
+                <>
+                  <Field label="Deliver within (minutes)"><input type="number" min="15" max="240" value={v.express_minutes ?? 30} onChange={set('express_minutes')} className={lfield} /></Field>
+                  <p className="text-xs text-neutral-600">Customers can order from {fmtTime(v.open_time || '08:00')} until {fmtTime(last)} (closing time minus the minutes). Change the opening and closing times above.</p>
+                </>
+              )}
+            </div>
+          )
+        })()}
+
+        {!(!!v.express_on && Number(v.express_fee ?? 40) <= 0) && (
+        <details className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <summary className="cursor-pointer text-sm font-semibold">Paid Express (the old way)</summary>
+        <div className="mt-3 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <span className="text-sm">
               <b>⚡ Express delivery</b>
@@ -343,6 +386,8 @@ function SettingsForm({ store }) {
           )}
           <p className="text-xs text-neutral-600">A one-off trip costs about ₹40–50 (petrol + your time), so keep the charge near that.</p>
         </div>
+        </details>
+        )}
 
         <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
           <span className="text-sm">

@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js'
-import { rupee, toMinutes } from './format.js'
+import { fmtTime, rupee, toMinutes } from './format.js'
 
 // Straight-line distance between two { lat, lng } points, in km.
 export function straightKm(a, b) {
@@ -76,6 +76,22 @@ export function expressStatus(store, now = new Date(), subtotal = null) {
   const mins = now.getHours() * 60 + now.getMinutes()
   if (mins < toMinutes(r.expressFrom) || mins >= toMinutes(r.expressUntil)) return { ok: false, off: false, from: r.expressFrom, until: r.expressUntil }
   return { ok: true, minutes: r.expressMinutes }
+}
+
+// 30-minute delivery (Admin → Settings → Delivery, the owner's choice from Nov 2026): Express switched on with no
+// charge. Then every grocery order comes within express_minutes while the store is open, with the normal delivery
+// charge only; there is no evening slot or Express choice. Same in the apps (Delivery.swift / Delivery.kt).
+export const quickDelivery = (store) => !!store?.express_on && Number(store?.express_fee ?? 40) <= 0
+const quickLast = (store) => toMinutes(store.close_time) - Number(store.express_minutes ?? 30)
+// Taking 30-minute orders right now? The same window as the database: opening time to closing time minus the minutes.
+export function quickOpenNow(store, now = new Date()) {
+  const m = now.getHours() * 60 + now.getMinutes()
+  return !store.paused && m >= toMinutes(store.open_time) && m <= quickLast(store)
+}
+// "8 AM – 8:30 PM"
+export function quickHoursText(store) {
+  const last = quickLast(store)
+  return `${fmtTime(store.open_time)} – ${fmtTime(`${String(Math.floor(last / 60)).padStart(2, '0')}:${String(last % 60).padStart(2, '0')}`)}`
 }
 
 // Packaging charge by order value (items only): below pack_mid_from, up to pack_high_from, and above.

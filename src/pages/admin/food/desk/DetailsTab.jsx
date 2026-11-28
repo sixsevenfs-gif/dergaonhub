@@ -228,7 +228,7 @@ export default function DetailsTab({ r, patch, toast, autoFocus, onDeleted }) {
             ))}
           </div>
         </Field>
-        <Field label="Delivery time to show customers" hint="Ready time + the ride. Leave empty and we will work it out later.">
+        <Field label="Delivery time to show customers" hint="Only when “Food ready in” is empty. With it, the app shows each customer the ready time + the ride to them.">
           <Num suffix="min" value={r.delivery_minutes} onChange={(v) => patch('delivery_minutes', v)} placeholder="35" />
         </Field>
       </Section>
