@@ -19,7 +19,7 @@ const check = ({ data, error }) => {
   return data
 }
 
-const ITEM_KEYS = ['restaurant_id', 'section', 'name', 'description', 'diet', 'price', 'variants', 'photo', 'available', 'bestseller', 'sort']
+const ITEM_KEYS = ['restaurant_id', 'section', 'name', 'description', 'diet', 'price', 'shop_price', 'variants', 'photo', 'available', 'bestseller', 'sort']
 const pickItem = (it) => Object.fromEntries(ITEM_KEYS.filter((k) => k in it).map((k) => [k, it[k]]))
 
 export const supabaseStore = {
@@ -75,9 +75,18 @@ export const supabaseStore = {
       .order('sort').order('created_at'))
   },
   async saveItem(item) {
+    const save = (row) => (item.id
+      ? sb.from('food_menu_items').update(row).eq('id', item.id).select('*').single()
+      : sb.from('food_menu_items').insert(row).select('*').single())
     const row = pickItem(item)
-    if (item.id) return check(await sb.from('food_menu_items').update(row).eq('id', item.id).select('*').single())
-    return check(await sb.from('food_menu_items').insert(row).select('*').single())
+    let res = await save(row)
+    // Before update 088 there is no shop_price column: save the rest as before.
+    if (res.error && /shop_price/.test(res.error.message || '')) {
+      const { shop_price: shop, ...rest } = row
+      if (shop != null) throw new Error('Run database update 088 in Supabase first to save a shop price.')
+      res = await save(rest)
+    }
+    return check(res)
   },
   async addItems(restaurantId, items) {
     if (!items.length) return []

@@ -108,7 +108,7 @@ export default function FoodOrderDetail() {
           {dishes.map((i) => (
             <div key={i.id} className="flex justify-between gap-2 py-1.5">
               <span>{i.name}{i.variant ? ` (${i.variant})` : ''} × {i.qty}</span>
-              <span>{rupee(i.line_total)} {isOwner && <span className="text-xs text-neutral-400">menu {rupee(Number(i.menu_price) * i.qty)}</span>}</span>
+              <span>{rupee(i.line_total)} {isOwner && <span className="text-xs text-neutral-400">restaurant {rupee(Number(i.menu_price) * i.qty)}</span>}</span>
             </div>
           ))}
         </div>

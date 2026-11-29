@@ -85,6 +85,6 @@ export function waNumber(phone) {
 
 export function priceText(item) {
   const v = (item.variants || []).filter((x) => x && (filled(x.label) || x.price != null))
-  if (v.length) return v.map((x) => `${x.label || '—'} ${money(x.price)}`.trim()).join(' · ')
-  return money(item.price)
+  if (v.length) return v.map((x) => `${x.label || '—'} ${money(x.price)}${x.shop ? ` (shop ${money(x.shop)})` : ''}`.trim()).join(' · ')
+  return `${money(item.price)}${item.shop_price ? ` · shop ${money(item.shop_price)}` : ''}`
 }

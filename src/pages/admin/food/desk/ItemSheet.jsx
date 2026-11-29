@@ -5,7 +5,7 @@ import { DIETS } from './meta.js'
 import { Area, Button, Chips, Field, Num, Sheet, Text, Toggle } from './ui.jsx'
 import { SinglePhoto } from './Photos.jsx'
 
-const blank = { section: '', name: '', description: '', diet: '', price: '', variants: [], photo: '', available: true, bestseller: false }
+const blank = { section: '', name: '', description: '', diet: '', price: '', shop_price: '', variants: [], photo: '', available: true, bestseller: false }
 
 // Add or change one menu item. Only what is typed is saved; everything can stay empty.
 export default function ItemSheet({ item, restaurantId, sections, nextSort, toast, onClose, onSaved, onDeleted }) {
@@ -22,7 +22,8 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
       ...blank,
       ...item,
       price: item.price ?? '',
-      variants: (item.variants || []).map((v) => ({ label: v.label ?? '', price: v.price ?? '' })),
+      shop_price: item.shop_price ?? '',
+      variants: (item.variants || []).map((v) => ({ label: v.label ?? '', price: v.price ?? '', shop: v.shop ?? '' })),
     })
   }, [item])
 
@@ -54,7 +55,12 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
     try {
       const variants = f.variants
         .filter((v) => String(v.label).trim() || String(v.price).trim())
-        .map((v, i) => ({ label: String(v.label).trim() || `Option ${i + 1}`, price: v.price === '' ? null : Number(v.price) }))
+        .map((v, i) => ({
+          label: String(v.label).trim() || `Option ${i + 1}`,
+          price: v.price === '' ? null : Number(v.price),
+          // Update 088: what the restaurant gets for this size when it gives Jholzo a discount (empty = the price).
+          ...(String(v.shop ?? '').trim() !== '' && Number(v.shop) > 0 ? { shop: Number(v.shop) } : {}),
+        }))
       const prices = variants.map((v) => v.price).filter((p) => p != null && !Number.isNaN(p))
       const price = variants.length ? (prices.length ? Math.min(...prices) : null) : f.price === '' ? null : Number(f.price)
       const row = {
@@ -65,6 +71,8 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
         description: f.description.trim(),
         diet: f.diet,
         price: Number.isNaN(price) ? null : price,
+        // Update 088: optional; empty means the restaurant gets the menu price.
+        shop_price: !variants.length && String(f.shop_price ?? '').trim() !== '' && Number(f.shop_price) > 0 ? Number(f.shop_price) : null,
         variants,
         photo: f.photo,
         available: f.available,
@@ -151,6 +159,7 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
             }
           >
             <Num prefix="₹" decimals value={f.price} onChange={(v) => set('price', v)} placeholder="120" />
+            <ShopPrice value={f.shop_price} onChange={(v) => set('shop_price', v)} />
           </Field>
         ) : (
           <Field label="Sizes and prices">
@@ -158,8 +167,11 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
               {f.variants.map((v, i) => (
                 <div key={i} className="flex gap-2">
                   <input className="field flex-1" value={v.label} onChange={(e) => setVariant(i, 'label', e.target.value)} placeholder="Half / 6 pcs / Small" />
-                  <div className="w-32 shrink-0">
-                    <Num prefix="₹" decimals value={v.price} onChange={(val) => setVariant(i, 'price', val)} placeholder="0" />
+                  <div className="w-28 shrink-0">
+                    <Num prefix="₹" decimals value={v.price} onChange={(val) => setVariant(i, 'price', val)} placeholder="Menu" />
+                  </div>
+                  <div className="w-28 shrink-0" title="Shop price: what the restaurant gets (optional)">
+                    <Num prefix="₹" decimals value={v.shop} onChange={(val) => setVariant(i, 'shop', val)} placeholder="Shop" />
                   </div>
                   <button
                     type="button"
@@ -171,9 +183,10 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
                   </button>
                 </div>
               ))}
-              <button type="button" onClick={() => set('variants', [...f.variants, { label: '', price: '' }])} className="inline-flex items-center gap-1 text-[13px] font-semibold text-fd-red">
+              <button type="button" onClick={() => set('variants', [...f.variants, { label: '', price: '', shop: '' }])} className="inline-flex items-center gap-1 text-[13px] font-semibold text-fd-red">
                 <Plus size={15} /> Add size
               </button>
+              <p className="text-[12px] text-muted">Menu: what the restaurant charges everyone (the app adds the markup). Shop: what our rider pays the restaurant, only if it gives Jholzo a discount. Empty = the menu price.</p>
             </div>
           </Field>
         )}
@@ -190,5 +203,16 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
         </div>
       </div>
     </Sheet>
+  )
+}
+
+// Update 088: the restaurant's discount price for Jholzo. The rider pays it; customers never see it.
+function ShopPrice({ value, onChange }) {
+  return (
+    <div className="mt-2 rounded-2xl border border-dashed border-line bg-white p-3">
+      <span className="block text-[12.5px] font-semibold">Shop price (optional)</span>
+      <span className="mb-2 block text-[12px] text-muted">What our rider pays the restaurant, if it gives Jholzo a discount. Empty = the menu price above.</span>
+      <Num prefix="₹" decimals value={value} onChange={onChange} placeholder="e.g. 300" />
+    </div>
   )
 }
