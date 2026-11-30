@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, BarChart3, Bike, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, Package, ScanBarcode,
+  ArrowLeft, BarChart3, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, Package, ScanBarcode,
   Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, Users, UtensilsCrossed, WalletMinimal, X,
 } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
@@ -23,6 +23,7 @@ const SECTIONS = [
   ['food', 'Food', UtensilsCrossed, '/admin/food'],
   ['support', 'Support', Headset, '/admin/support'],
   ['app', 'App', Smartphone, '/admin/app'],
+  ['books', 'Hisaab', BookOpen, '/admin/books'],
 ]
 
 const NAV = {
@@ -57,6 +58,13 @@ const NAV = {
     ['/admin/support-replies', 'Quick replies', null, MessageSquareText],
     ['/admin/support-report', 'Report', null, BarChart3],
   ],
+  books: [
+    ['/admin/books', 'Home', null, BookOpen],
+    ['/admin/books/day', 'Day book', null, CalendarDays],
+    ['/admin/books/expenses', 'Expenses', null, Receipt],
+    ['/admin/books/balance', 'Balance', null, Landmark],
+    ['/admin/books/people', 'People', null, Users],
+  ],
   app: [
     ...APP_NAV,
     ['/admin/activity', 'Activity log', null, History],
@@ -69,13 +77,15 @@ const BOTTOM = {
   food: ['/admin/food', '/admin/food/orders', '/admin/food/restaurants', '/admin/food/payouts'],
   support: ['/admin/support', '/admin/complaints', '/admin/support-replies', '/admin/support-report'],
   app: NAV.app.slice(0, 4).map(([to]) => to),
+  books: ['/admin/books', '/admin/books/day', '/admin/books/expenses', '/admin/books/balance'],
 }
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', ...APP_NAV.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
+  if (pathname.startsWith('/admin/books')) return 'books'
   if (pathname.startsWith('/admin/support') || pathname === '/admin/complaints') return 'support'
   if (pathname.startsWith('/admin/app') || pathname.startsWith('/admin/settings') || pathname.startsWith('/admin/activity')) return 'app'
   return 'grocery'
@@ -124,7 +134,7 @@ function AdminShell({ email, role }) {
   const sections = SECTIONS.filter(([key]) => NAV[key].some(allowed))
   const section = sectionOf(pathname)
   const nav = NAV[section].filter(allowed)
-  const sectionCount = { grocery: counts.newOrders ?? 0, food: counts.newFood, support: counts.supportOpen + (counts.openComplaints ?? 0), app: 0 }
+  const sectionCount = { grocery: counts.newOrders ?? 0, food: counts.newFood, support: counts.supportOpen + (counts.openComplaints ?? 0), app: 0, books: 0 }
 
   return (
     <div className="min-h-screen bg-neutral-100 font-ui text-neutral-900">
@@ -152,7 +162,7 @@ function AdminShell({ email, role }) {
                 const n = sectionCount[key]
                 return (
                   <button key={key} type="button" role="tab" aria-selected={active} onClick={() => navigate(home === '/admin/app' ? NAV.app.filter(allowed)[0][0] : home)}
-                    className={`relative flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition ${active ? (key === 'food' ? 'bg-red-600 text-white shadow' : 'bg-neutral-900 text-white shadow') : 'text-neutral-600'}`}>
+                    className={`relative flex h-10 flex-1 items-center justify-center rounded-xl font-bold transition ${sections.length > 4 ? 'gap-1 text-[13px] sm:gap-1.5 sm:text-sm' : 'gap-1.5 text-sm'} ${active ? (key === 'food' ? 'bg-red-600 text-white shadow' : 'bg-neutral-900 text-white shadow') : 'text-neutral-600'}`}>
                     <Icon size={16} className={sections.length > 3 ? 'hidden min-[400px]:block' : ''} /> {label}
                     {!active && n > 0 && <span className={`rounded-full px-1.5 text-xs font-bold ${key === 'food' ? 'bg-red-600 text-white' : 'bg-accent text-ink'}`}>{n}</span>}
                   </button>
@@ -166,7 +176,7 @@ function AdminShell({ email, role }) {
             <NavLink
               key={to}
               to={to}
-              end={to === '/admin' || to === '/admin/food' || to === '/admin/app'}
+              end={to === '/admin' || to === '/admin/food' || to === '/admin/app' || to === '/admin/books'}
               className={({ isActive }) => `flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${isActive ? 'bg-neutral-900 text-white' : 'text-neutral-600'}`}
             >
               {label}
@@ -220,14 +230,14 @@ function PhoneNav({ nav, bottomPaths, stats, email }) {
   useEffect(() => setOpen(false), [pathname])
   const bottom = nav.filter(([to]) => bottomPaths.includes(to))
   const more = nav.filter(([to]) => !bottomPaths.includes(to))
-  const moreActive = more.some(([to]) => (to === '/admin/app' ? pathname === to : pathname.startsWith(to)))
+  const moreActive = more.some(([to]) => (to === '/admin/app' || to === '/admin/books' ? pathname === to : pathname.startsWith(to)))
   const moreCount = more.reduce((n, [, , key]) => n + (key ? stats?.[key] ?? 0 : 0), 0)
   const item = 'relative flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold'
   return (
     <>
       <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)] sm:hidden print:hidden">
         {bottom.map(([to, label, key, Icon]) => (
-          <NavLink key={to} to={to} end={to === '/admin' || to === '/admin/food' || to === '/admin/app'} onClick={() => setOpen(false)} className={({ isActive }) => `${item} ${isActive ? 'text-neutral-900' : 'text-neutral-500'}`}>
+          <NavLink key={to} to={to} end={to === '/admin' || to === '/admin/food' || to === '/admin/app' || to === '/admin/books'} onClick={() => setOpen(false)} className={({ isActive }) => `${item} ${isActive ? 'text-neutral-900' : 'text-neutral-500'}`}>
             {({ isActive }) => (
               <>
                 <span className={`relative flex h-7 w-12 items-center justify-center rounded-full ${isActive ? 'bg-accent' : ''}`}>

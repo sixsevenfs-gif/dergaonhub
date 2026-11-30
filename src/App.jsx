@@ -57,6 +57,11 @@ import SupportInbox from './pages/admin/support/SupportInbox.jsx'
 import SupportTicket from './pages/admin/support/SupportTicket.jsx'
 import SupportReplies from './pages/admin/support/SupportReplies.jsx'
 import SupportReport from './pages/admin/support/SupportReport.jsx'
+import BooksHome from './pages/admin/books/BooksHome.jsx'
+import BooksDay from './pages/admin/books/BooksDay.jsx'
+import BooksExpenses from './pages/admin/books/BooksExpenses.jsx'
+import BooksBalance from './pages/admin/books/BooksBalance.jsx'
+import BooksPeople from './pages/admin/books/BooksPeople.jsx'
 import Collect from './pages/collect/Collect.jsx'
 import Partner from './pages/partner/Partner.jsx'
 
@@ -138,6 +143,11 @@ export default function App() {
           <Route path="support/:id" element={<SupportTicket />} />
           <Route path="support-replies" element={<SupportReplies />} />
           <Route path="support-report" element={<OwnerOnly><SupportReport /></OwnerOnly>} />
+          <Route path="books" element={<OwnerOnly><BooksHome /></OwnerOnly>} />
+          <Route path="books/day" element={<OwnerOnly><BooksDay /></OwnerOnly>} />
+          <Route path="books/expenses" element={<OwnerOnly><BooksExpenses /></OwnerOnly>} />
+          <Route path="books/balance" element={<OwnerOnly><BooksBalance /></OwnerOnly>} />
+          <Route path="books/people" element={<OwnerOnly><BooksPeople /></OwnerOnly>} />
         </Route>
 
         {/* Old links from the multi-shop version go to the store home. */}
