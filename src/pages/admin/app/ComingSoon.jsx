@@ -3,11 +3,12 @@ import { ExternalLink, Hourglass } from 'lucide-react'
 import Toggle from '../../../components/Toggle.jsx'
 import { lbtn, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
-import { LAUNCH_DEFAULTS, comingSoon, launchLeft, saveComingSoon } from '../../../lib/appAdmin.js'
+import { LAUNCH_DEFAULTS, LAUNCH_FOR, comingSoon, launchLeft, saveComingSoon } from '../../../lib/appAdmin.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 
-// Admin → App → App status (update 076): the "Coming soon" page. While it is on, both apps show only this page:
-// the logo, "Coming soon", the owner's lines, "Launching on 01 Dec" and the hours left, and "Shop on Website".
+// Admin → App → App status (update 076): the "Coming soon" page. While it is on, the chosen apps (all, Android only
+// or iPhone only, update 089) show only this page: the logo, "Coming soon", the owner's lines, "Launching on 01 Dec"
+// and the hours left, and "Shop on Website".
 
 const pad = (n) => String(n).padStart(2, '0')
 // <input type="datetime-local"> works in the phone's own time (India): back and forth from the saved time.
@@ -27,12 +28,13 @@ export default function ComingSoonCard() {
 
 function Form({ saved, onSaved }) {
   const [v, setV] = useState({ ...LAUNCH_DEFAULTS, ...saved })
+  const who = { all: 'Both apps', android: 'The Android app', ios: 'The iPhone app' }[v.launch_for] ?? 'Both apps'
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [msg, setMsg] = useState(null)
   const keys = Object.keys(LAUNCH_DEFAULTS)
   const changed = keys.some((k) => (v[k] ?? '') !== (saved[k] ?? ''))
-  const turningOn = v.launch_on && !saved.launch_on
+  const turningOn = v.launch_on && (!saved.launch_on || v.launch_for !== saved.launch_for)
   const set = (patch) => {
     setV({ ...v, ...patch })
     setMsg(null)
@@ -44,7 +46,7 @@ function Form({ saved, onSaved }) {
     setMsg(null)
     try {
       await saveComingSoon(v)
-      setMsg({ ok: v.launch_on ? 'The Coming soon page is on. Both apps show it within a minute.' : 'The Coming soon page is off. The apps open normally.' })
+      setMsg({ ok: v.launch_on ? `The Coming soon page is on. ${who} show${v.launch_for === 'all' ? '' : 's'} it within a minute.` : 'The Coming soon page is off. The apps open normally.' })
       onSaved()
     } catch (err) {
       setMsg({ error: err.message })
@@ -60,11 +62,27 @@ function Form({ saved, onSaved }) {
         <div className="min-w-0 flex-1">
           <p className="font-bold">Coming soon page</p>
           <p className="text-xs leading-5 text-neutral-600">
-            Before the launch: both apps show only this page, with the hours left and a button to shop on the website.
-            Switch it off on launch day and the apps open normally.
+            Before the launch: the apps you pick below show only this page, with the hours left and a button to shop on
+            the website. Switch it off on launch day and the apps open normally.
           </p>
         </div>
         <Toggle checked={!!v.launch_on} onChange={(on) => set({ launch_on: on })} label="Coming soon page" />
+      </div>
+
+      <div>
+        <span className="text-sm font-semibold">Show it on</span>
+        <div className="mt-1 grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1" role="radiogroup" aria-label="Show it on">
+          {LAUNCH_FOR.map(([k, label]) => (
+            <button key={k} type="button" role="radio" aria-checked={v.launch_for === k} onClick={() => set({ launch_for: k })}
+              className={`h-10 rounded-lg text-sm font-semibold ${v.launch_for === k ? 'bg-white text-emerald-800 shadow' : 'text-neutral-600'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <span className="mt-1 block text-xs text-neutral-500">
+          {v.launch_for === 'android' ? 'iPhone users (and Apple’s reviewers) see the normal app.' : v.launch_for === 'ios' ? 'Android users see the normal app.' : 'Android and iPhone both show it.'}
+          {saved.before089 && ' Android only / iPhone only need update 089 in Supabase.'}
+        </span>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -103,7 +121,7 @@ function Form({ saved, onSaved }) {
       {msg?.ok && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{msg.ok}</p>}
       {confirm ? (
         <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
-          <p className="text-sm font-bold">Show only the Coming soon page in both apps?</p>
+          <p className="text-sm font-bold">Show only the Coming soon page in {v.launch_for === 'android' ? 'the Android app' : v.launch_for === 'ios' ? 'the iPhone app' : 'both apps'}?</p>
           <p className="text-xs text-amber-900">Nobody can shop in the apps until you switch it off. Don't switch it on while Apple or Google is reviewing an app version.</p>
           <div className="flex gap-2">
             <button type="button" onClick={save} className={`${lbtn} bg-emerald-700 text-white`}>Yes, show it</button>
