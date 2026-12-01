@@ -4,6 +4,7 @@ import { refundDue } from './refunds.js'
 import { CONFIG } from '../config.js'
 import { walletReport } from './walletReport.js'
 import { makeSeed } from './seed.js'
+import { qtyOf, slabMarkup, supplierPrice, unitOf } from './supplierPrice.js'
 import { addDays, cleanPhone, dateStr, lateDay, matches, rupee, slotDate } from './format.js'
 import { deliveryQuote, expressStatus, packagingFee, validPoint } from './delivery.js'
 import { parseCSV } from './csv.js'
@@ -1234,6 +1235,147 @@ export async function updateSurveyItem(id, patch) {
 export async function deleteSurveyItem(id) {
   db.survey = (db.survey ?? []).filter((x) => x.id !== id)
   commit()
+}
+
+/* ---------- sabzi supplier (demo: 25 vegetables kept in the browser; ?as=supplier tries the supplier) ---------- */
+
+const SUP_VEG = [
+  ['Beetroot (Chukandar)', 'beetroot-chukandar', 80], ['Bitter Gourd (Karela)', 'bitter-gourd-karela', 30], ['Brinjal (Baingan)', 'brinjal-baingan', 15],
+  ['Broccoli', 'broccoli', 25], ['Cabbage (Patta Gobhi)', 'cabbage-patta-gobhi', 15], ['Capsicum (Shimla Mirch)', 'capsicum-shimla-mirch', 70],
+  ['Carrot (Gajar)', 'carrot-gajar', 50], ['Cauliflower (Phool Gobhi)', 'cauliflower-phool-gobhi', 15], ['Cucumber (Kheera)', 'cucumber-kheera', 20],
+  ['Flat Beans (Sem)', 'flat-beans-sem', 25], ['French Beans', 'french-beans', 30], ['Garlic (Lehsun)', 'garlic-lehsun', 90],
+  ['Ginger (Adrak)', 'ginger-adrak', 50], ['Green Chilli (Hari Mirch)', 'green-chilli-hari-mirch', 60], ['Green Peas (Matar)', 'green-peas-matar', 70],
+  ['Kohlrabi (Ganth Gobhi)', 'kohlrabi-ganth-gobhi', 15], ['Lady Finger (Bhindi)', 'lady-finger-bhindi', 25], ['Long Beans (Barbati)', 'long-beans-barbati', 25],
+  ['Onion (Pyaz)', 'onion-pyaz', 28], ['Pointed Gourd (Parwal)', 'pointed-gourd-parwal', 25], ['Potato (Aloo)', 'potato-aloo', 8],
+  ['Pumpkin (Kaddu)', 'pumpkin-kaddu', 6], ['Red Radish (Mooli)', 'red-radish-mooli', 7], ['Small Potato (Guti Aloo)', 'small-potato-guti-aloo', 35],
+  ['Tomato (Tamatar)', 'tomato-tamatar', 25],
+]
+
+function supDb() {
+  if (!db.supplier) {
+    const at = new Date(Date.now() - 26 * 3600e3).toISOString()
+    const packs = []
+    for (const [name, slug, cost] of SUP_VEG) {
+      packs.push({ product_id: `sv-${slug}`, name, size: '500 g', photo: `/products/${slug}-500g.jpg`, cost, price: 0, available: true, markup: name.startsWith('Onion') ? 7 : null, updated_at: at })
+      if (name.startsWith('Onion') || name.startsWith('Potato (')) {
+        packs.push({ product_id: `sv-${slug}-1kg`, name, size: '1 kg', photo: `/products/${slug}-500g.jpg`, cost: cost * 2, price: 0, available: true, markup: name.startsWith('Onion') ? 7 : null, updated_at: at })
+      }
+    }
+    db.supplier = { packs, settings: { low: 25, mid: 20, high: 12 }, log: [] }
+    for (const k of db.supplier.packs) k.price = supplierPrice(k.cost, supMarkup(k))
+  }
+  return db.supplier
+}
+const supMarkup = (k) => k.markup ?? slabMarkup(k.cost, db.supplier.settings)
+const supPacks = (name) => supDb().packs.filter((k) => k.name.toLowerCase() === String(name).trim().toLowerCase())
+function supReprice(name) {
+  return supPacks(name).map((k) => {
+    const old = k.price
+    k.price = supplierPrice(k.cost, supMarkup(k))
+    return { size: k.size, cost: k.cost, old_price: old, new_price: k.price }
+  })
+}
+const supWho = () => (demoAs() === 'supplier' ? 'Hussain' : 'Owner')
+
+export async function supplierSession() {
+  const as = demoAs()
+  return { email: 'demo', userId: as === 'supplier' ? 'demo-supplier' : demoUser(), role: as === 'supplier' ? 'supplier' : as === 'owner' ? 'admin' : '' }
+}
+
+export async function supplierSignIn() {
+  return supplierSession()
+}
+
+export async function supplierItems() {
+  const owner = demoAs() !== 'supplier'
+  const groups = new Map()
+  for (const k of supDb().packs) {
+    const key = k.name.toLowerCase()
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(k)
+  }
+  return [...groups.values()].map((ks) => {
+    ks.sort((a, b) => qtyOf(a.size) - qtyOf(b.size))
+    const last = ks.slice().sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))[0]
+    return {
+      name: ks[0].name, photo: ks[0].photo, unit: unitOf(ks[0].size),
+      rate: last.cost == null ? null : Math.round((last.cost / qtyOf(last.size)) * 100) / 100,
+      in_stock: ks.every((k) => k.available), updated_at: last.updated_at,
+      packs: ks.map((k) => ({
+        product_id: k.product_id, size: k.size, qty: qtyOf(k.size), cost: k.cost, available: k.available,
+        ...(owner ? { price: k.price, markup: k.markup, markup_used: supMarkup(k), rule_price: supplierPrice(k.cost, supMarkup(k)) } : {}),
+      })),
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export async function supplierSetRate(name, rate) {
+  const r = Number(rate)
+  if (!(r > 0)) fail('Enter the rate in rupees.')
+  const ks = supPacks(name)
+  if (!ks.length) fail('Item not found. Reload the page.')
+  const old = ks[0].cost == null ? null : Math.round((ks[0].cost / qtyOf(ks[0].size)) * 100) / 100
+  if (demoAs() === 'supplier' && old > 0 && (r > old * 3 || r < old / 3)) fail(`That is very different from the old rate (₹${old}). Check it, or call Jholzo to change it.`)
+  for (const k of ks) Object.assign(k, { cost: Math.round(r * qtyOf(k.size) * 100) / 100, updated_at: now() })
+  const prices = supReprice(name)
+  supDb().log.unshift({ id: newId(), at: now(), by_name: supWho(), item: ks[0].name, kind: 'rate', unit: unitOf(ks[0].size), old_rate: old, new_rate: r, prices })
+  commit()
+}
+
+export async function supplierSetStock(name, inStock) {
+  const ks = supPacks(name).filter((k) => k.available !== !!inStock)
+  if (!ks.length) return
+  for (const k of ks) k.available = !!inStock
+  supDb().log.unshift({ id: newId(), at: now(), by_name: supWho(), item: ks[0].name, kind: 'stock', in_stock: !!inStock, prices: [] })
+  commit()
+}
+
+export async function supplierAddRequest({ shop, name, size, rate, photo }) {
+  db.survey ??= []
+  const row = {
+    id: newId(), created_at: now(), created_by: (await supplierSession()).userId, shop: shop.trim(), photo: photo ?? '',
+    details: [name.trim(), size.trim()].filter(Boolean).join(' · '), mrp: null,
+    shop_price: rate === '' || rate == null ? null : Number(rate), priced_at: now(), priced_by: null, done: false,
+  }
+  db.survey.unshift(row)
+  commitPhoto(() => db.survey.shift())
+}
+
+export async function adminSupplierLog() {
+  return clone(supDb().log)
+}
+
+export async function adminSupplierMarkup(name, markup) {
+  const m = markup === '' || markup == null ? null : Number(markup)
+  if (m != null && !(m >= 0 && m <= 100)) fail('Markup must be 0 to 100%.')
+  for (const k of supPacks(name)) k.markup = m
+  supDb().log.unshift({ id: newId(), at: now(), by_name: 'Owner', item: supPacks(name)[0]?.name ?? name, kind: 'markup', new_rate: m, prices: supReprice(name) })
+  commit()
+}
+
+export async function adminSupplierApplyRule() {
+  let n = 0
+  for (const name of new Set(supDb().packs.map((k) => k.name))) n += supReprice(name).filter((x) => x.old_price !== x.new_price).length
+  supDb().log.unshift({ id: newId(), at: now(), by_name: 'Owner', item: 'All items', kind: 'rule', prices: [] })
+  commit()
+  return n
+}
+
+export async function adminSupplierSettings() {
+  return clone(supDb().settings)
+}
+
+export async function adminSaveSupplierSettings({ low, mid, high }) {
+  supDb().settings = { low: Number(low), mid: Number(mid), high: Number(high) }
+  commit()
+}
+
+export async function adminSupplierProducts() {
+  return supDb().packs.map((k) => ({ id: k.product_id, name: k.name, size: k.size, category_id: 'vegetables', photo_url: k.photo, status: 'active', managed: true }))
+}
+
+export async function adminSupplierManage() {
+  fail('In the demo every vegetable is on the list.')
 }
 
 /* ---------- delivery partner (demo: the admin is the rider) ---------- */

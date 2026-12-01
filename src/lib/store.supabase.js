@@ -1044,6 +1044,111 @@ export async function deleteSurveyItem(id) {
   notify()
 }
 
+/* ---------- sabzi supplier (update 091, jholzo.com/supplier) ---------- */
+
+// role: 'admin', 'supplier' or '' (not allowed on the supplier page).
+export async function supplierSession() {
+  const { data } = await sb.auth.getSession()
+  const user = data.session?.user
+  if (!user || user.is_anonymous) return { email: '', role: '' }
+  const [isAdmin, isSupplier] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_supplier').then((r) => r.data === true)])
+  return { email: user.email, userId: user.id, role: isAdmin ? 'admin' : isSupplier ? 'supplier' : '' }
+}
+
+export async function supplierSignIn(email, password) {
+  check(await sb.auth.signInWithPassword({ email: email.trim(), password }))
+  const s = await supplierSession()
+  if (!s.role) {
+    await sb.auth.signOut()
+    ready = null
+    fail('This login is not the Jholzo supplier.')
+  }
+  notify()
+  return s
+}
+
+const n2 = (v) => (v == null ? null : Number(v))
+const supplierRow = (i) => ({
+  ...i, rate: n2(i.rate),
+  packs: (i.packs ?? []).map((k) => ({ ...k, qty: Number(k.qty), cost: n2(k.cost), markup: n2(k.markup), markup_used: n2(k.markup_used) })),
+})
+
+// One row per vegetable: name, photo, unit (kg / pc / pack), rate, in_stock, updated_at, packs. The owner also
+// gets each pack's price, markup and rule_price.
+export async function supplierItems() {
+  const res = await sb.rpc('supplier_items')
+  if (res.error && /supplier_items|schema cache|does not exist/i.test(res.error.message)) fail('Run update 091 in the Supabase SQL Editor first.')
+  return (check(res) ?? []).map(supplierRow)
+}
+
+export async function supplierSetRate(name, rate) {
+  check(await sb.rpc('supplier_set_rate', { p_name: name, p_rate: Number(rate) }))
+  notify()
+}
+
+export async function supplierSetStock(name, inStock) {
+  check(await sb.rpc('supplier_set_stock', { p_name: name, p_in_stock: !!inStock }))
+  notify()
+}
+
+// A new item from the supplier: a card in Admin → Wholesale prices (survey_items), with their rate as the shop price.
+export async function supplierAddRequest({ shop, name, size, rate, photo }) {
+  let path = ''
+  if (photo) {
+    path = `supplier/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
+    check(await sb.storage.from('survey').upload(path, dataUrlToBlob(photo), { contentType: 'image/jpeg' }))
+  }
+  check(await sb.from('survey_items').insert({
+    shop: shop.trim(), details: [name.trim(), size.trim()].filter(Boolean).join(' · '), photo: path,
+    shop_price: rate === '' || rate == null ? null : Number(rate),
+  }))
+  notify()
+}
+
+// Owner: the log of rate / stock / markup changes, newest first.
+export async function adminSupplierLog(limit = 150) {
+  const res = await sb.from('supplier_price_log').select('*').order('at', { ascending: false }).limit(limit)
+  if (res.error) return []
+  return res.data.map((r) => ({ ...r, old_rate: n2(r.old_rate), new_rate: n2(r.new_rate) }))
+}
+
+export async function adminSupplierMarkup(name, markup) {
+  check(await sb.rpc('admin_supplier_markup', { p_name: name, p_markup: markup === '' || markup == null ? null : Number(markup) }))
+  notify()
+}
+
+export async function adminSupplierApplyRule() {
+  const n = check(await sb.rpc('admin_supplier_apply_rule'))
+  notify()
+  return n
+}
+
+export async function adminSupplierSettings() {
+  const row = check(await sb.from('private_settings').select('supplier_markup_low, supplier_markup_mid, supplier_markup_high').eq('id', 1).maybeSingle())
+  return { low: Number(row?.supplier_markup_low ?? 25), mid: Number(row?.supplier_markup_mid ?? 20), high: Number(row?.supplier_markup_high ?? 12) }
+}
+
+export async function adminSaveSupplierSettings({ low, mid, high }) {
+  check(await sb.from('private_settings').update({ supplier_markup_low: Number(low), supplier_markup_mid: Number(mid), supplier_markup_high: Number(high) }).eq('id', 1))
+  notify()
+}
+
+// Every active product with whether the supplier handles it (to add or take items off their list).
+export async function adminSupplierProducts() {
+  const [ps, sp] = await Promise.all([
+    sb.from('products').select('id, name, size, category_id, photo_url, status').eq('status', 'active').order('name'),
+    sb.from('supplier_products').select('product_id'),
+  ])
+  const on = new Set((check(sp) ?? []).map((r) => r.product_id))
+  return (check(ps) ?? []).map((p) => ({ ...p, managed: on.has(p.id) }))
+}
+
+export async function adminSupplierManage(productId, on) {
+  if (on) check(await sb.from('supplier_products').upsert({ product_id: productId }, { onConflict: 'product_id', ignoreDuplicates: true }))
+  else check(await sb.from('supplier_products').delete().eq('product_id', productId))
+  notify()
+}
+
 /* ---------- delivery partner (rider) ---------- */
 
 // role: 'admin', 'rider' or '' (not allowed on the partner page).

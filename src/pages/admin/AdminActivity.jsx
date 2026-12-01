@@ -9,7 +9,7 @@ import { NeedsUpdate } from './food/FoodBits.jsx'
 const PAGE = 100
 const AREA_ICON = { orders: ClipboardList, catalog: Package, customers: Users, money: WalletMinimal, settings: SlidersHorizontal, team: UserCog }
 const ROLE_TONE = {
-  owner: 'bg-neutral-900 text-white', executive: 'bg-sky-100 text-sky-800', rider: 'bg-emerald-100 text-emerald-800', collector: 'bg-amber-100 text-amber-800',
+  owner: 'bg-neutral-900 text-white', executive: 'bg-sky-100 text-sky-800', rider: 'bg-emerald-100 text-emerald-800', collector: 'bg-amber-100 text-amber-800', supplier: 'bg-lime-100 text-lime-800',
 }
 const clock = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 

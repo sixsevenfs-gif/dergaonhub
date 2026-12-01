@@ -38,6 +38,7 @@ import AdminWallet from './pages/admin/AdminWallet.jsx'
 import AdminDeal from './pages/admin/AdminDeal.jsx'
 import AdminCarts from './pages/admin/AdminCarts.jsx'
 import AdminSurvey from './pages/admin/AdminSurvey.jsx'
+import AdminSupplier from './pages/admin/AdminSupplier.jsx'
 import FoodHome from './pages/admin/food/FoodHome.jsx'
 import FoodOrders from './pages/admin/food/FoodOrders.jsx'
 import FoodOrderDetail from './pages/admin/food/FoodOrderDetail.jsx'
@@ -63,6 +64,7 @@ import BooksExpenses from './pages/admin/books/BooksExpenses.jsx'
 import BooksBalance from './pages/admin/books/BooksBalance.jsx'
 import BooksPeople from './pages/admin/books/BooksPeople.jsx'
 import Collect from './pages/collect/Collect.jsx'
+import Supplier from './pages/supplier/Supplier.jsx'
 import Partner from './pages/partner/Partner.jsx'
 
 import NotFound from './pages/NotFound.jsx'
@@ -100,6 +102,7 @@ export default function App() {
 
         <Route path="/partner" element={<Partner />} />
         <Route path="/collect" element={<Collect />} />
+        <Route path="/supplier" element={<Supplier />} />
         {/* The executive's link: the same dashboard, it shows only what an executive may use. */}
         <Route path="/executive" element={<Navigate to="/admin" replace />} />
 
@@ -123,6 +126,7 @@ export default function App() {
           <Route path="activity" element={<OwnerOnly><AdminActivity /></OwnerOnly>} />
           <Route path="delete-orders" element={<OwnerOnly><AdminDeleteOrders /></OwnerOnly>} />
           <Route path="survey" element={<OwnerOnly><AdminSurvey /></OwnerOnly>} />
+          <Route path="sabzi" element={<OwnerOnly><AdminSupplier /></OwnerOnly>} />
           <Route path="food" element={<FoodHome />} />
           <Route path="food/orders" element={<FoodOrders />} />
           <Route path="food/orders/:id" element={<FoodOrderDetail />} />

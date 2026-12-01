@@ -10,7 +10,7 @@ export const AREAS = [
   ['', 'Everything'], ['orders', 'Orders'], ['catalog', 'Products & menus'], ['customers', 'Customers & help'],
   ['money', 'Money'], ['settings', 'Settings & app'], ['team', 'Team'],
 ]
-export const ROLE_LABEL = { owner: 'Owner', executive: 'Executive', rider: 'Rider', collector: 'Price collector' }
+export const ROLE_LABEL = { owner: 'Owner', executive: 'Executive', rider: 'Rider', collector: 'Price collector', supplier: 'Sabzi supplier' }
 
 /** One page of the log, newest first (before: the last id already shown). Null before update 072. */
 export async function activityList({ before = null, actor = null, area = '', q = '', limit = 100 } = {}) {
@@ -80,7 +80,7 @@ const STATUS_WORD = { placed: 'New', confirmed: 'Confirmed', completed: 'Deliver
   open: 'Needs reply', pending: 'Waiting for customer', resolved: 'Resolved', live: 'Live', ready: 'Ready', paused: 'Paused', dropped: 'Dropped',
   draft: 'Draft', active: 'Shown', hidden: 'Hidden', maintenance: 'Under maintenance', ok: 'Working' }
 const PAY_WORD = { cash: 'Cash', upi: 'UPI on delivery', upi_now: 'UPI (paid first)', qr: 'UPI QR' }
-const ROLE_WORD = { rider: 'Rider', executive: 'Executive', collector: 'Price collector' }
+const ROLE_WORD = { rider: 'Rider', executive: 'Executive', collector: 'Price collector', supplier: 'Sabzi supplier' }
 const AUDIENCE_WORD = { all: 'everyone with the app', android: 'Android phones', ios: 'iPhones', food: 'food customers', grocery: 'grocery customers',
   phones: 'chosen numbers', maintenance: 'people who opened the app during maintenance' }
 
