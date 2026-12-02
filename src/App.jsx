@@ -5,7 +5,7 @@ import CartProvider from './lib/CartProvider.jsx'
 
 import Home from './pages/customer/Home.jsx'
 import Landing from './pages/customer/Landing.jsx'
-import { useShowLanding, wantShop } from './lib/landing.js'
+import { useShowLanding } from './lib/landing.js'
 import Cart from './pages/customer/Cart.jsx'
 import Checkout from './pages/customer/Checkout.jsx'
 import Bill from './pages/customer/Bill.jsx'
@@ -77,18 +77,13 @@ function ProductLink() {
   return <Navigate to={`/?p=${encodeURIComponent(useParams().id)}`} replace />
 }
 
-// jholzo.com/ on a fresh visit is the "Download Jholzo" page (posters' QR code); otherwise "/" is the shop.
+// jholzo.com/ opened or reloaded is the "Download Jholzo" page (posters' QR code); inside the shop "/" is the shop.
 function HomeOrLanding() {
-  const landing = useShowLanding()
-  useEffect(() => {
-    if (!landing) wantShop()
-  }, [landing])
-  return landing ? <Landing /> : <Home />
+  return useShowLanding() ? <Landing /> : <Home />
 }
 
 // jholzo.com/shop (and jholzo.pages.dev/shop): straight to the shop, never the download page.
 function ShopLink() {
-  wantShop()
   return <Navigate to="/" replace />
 }
 
