@@ -107,7 +107,15 @@ function Form({ saved, onSaved }) {
       </label>
       <label className="block">
         <span className="text-sm font-semibold">"Shop on Website" opens</span>
-        <input className={`${lfield} mt-1`} value={v.launch_site} onChange={(e) => set({ launch_site: e.target.value })} placeholder="https://jholzo.com" />
+        <input className={`${lfield} mt-1`} value={v.launch_site} onChange={(e) => set({ launch_site: e.target.value })} placeholder="https://jholzo.pages.dev" />
+        {/^https?:\/\/(www\.)?jholzo\.com/i.test(String(v.launch_site ?? '').trim()) ? (
+          <span className="mt-1 block rounded-lg bg-orange-50 p-2 text-xs text-orange-800">
+            Use <b>https://jholzo.pages.dev</b>: jholzo.com now opens the download page, and the Android app opens jholzo.com links itself.
+            <button type="button" onClick={() => set({ launch_site: 'https://jholzo.pages.dev' })} className="ml-1 font-semibold underline">Use it</button>
+          </span>
+        ) : (
+          <span className="mt-1 block text-xs text-neutral-500">The shop on jholzo.pages.dev: same products, orders and logins as always, all in this admin.</span>
+        )}
       </label>
 
       <details className="rounded-2xl bg-neutral-50 p-3" open>

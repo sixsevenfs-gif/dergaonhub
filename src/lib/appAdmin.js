@@ -185,7 +185,7 @@ demo.banners = [
 ]
 demo.control = {
   update_mode: 'off', update_version: '', update_platforms: 'both', update_title: '', update_message: '',
-  ios_store_url: 'https://apps.apple.com/app/id6836980141', android_store_url: 'https://play.google.com/store/apps/details?id=com.jholzo.app',
+  ios_store_url: 'https://apps.apple.com/in/app/jholzo/id6836980141', android_store_url: 'https://play.google.com/store/apps/details?id=com.jholzo.app',
   app_status: 'live', app_status_title: '', app_status_message: '',
 }
 
@@ -371,7 +371,7 @@ export async function rainNotice() {
 
 export const LAUNCH_DEFAULTS = {
   launch_on: false, launch_for: 'all', launch_at: null, launch_label: 'Launching on 01 Dec', launch_message: "We're getting the app ready for you.",
-  launch_note: 'Need groceries right now? Shop from our website.', launch_site: 'https://jholzo.com',
+  launch_note: 'Need groceries right now? Shop from our website.', launch_site: 'https://jholzo.pages.dev',
 }
 demo.launch = { ...LAUNCH_DEFAULTS, launch_at: new Date(Date.now() + 100 * 3600_000).toISOString() }
 // Since update 089 the owner's switch is the launch_switch column and `launch_on` is what each phone gets

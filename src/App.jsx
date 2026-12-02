@@ -4,6 +4,8 @@ import { recordVisit } from './lib/store.js'
 import CartProvider from './lib/CartProvider.jsx'
 
 import Home from './pages/customer/Home.jsx'
+import Landing from './pages/customer/Landing.jsx'
+import { useShowLanding, wantShop } from './lib/landing.js'
 import Cart from './pages/customer/Cart.jsx'
 import Checkout from './pages/customer/Checkout.jsx'
 import Bill from './pages/customer/Bill.jsx'
@@ -75,6 +77,21 @@ function ProductLink() {
   return <Navigate to={`/?p=${encodeURIComponent(useParams().id)}`} replace />
 }
 
+// jholzo.com/ on a fresh visit is the "Download Jholzo" page (posters' QR code); otherwise "/" is the shop.
+function HomeOrLanding() {
+  const landing = useShowLanding()
+  useEffect(() => {
+    if (!landing) wantShop()
+  }, [landing])
+  return landing ? <Landing /> : <Home />
+}
+
+// jholzo.com/shop (and jholzo.pages.dev/shop): straight to the shop, never the download page.
+function ShopLink() {
+  wantShop()
+  return <Navigate to="/" replace />
+}
+
 // One grocery store: the customer site, /admin for the founder and /partner for the delivery riders.
 export default function App() {
   // A customer already logged in on this phone is added to Admin → Logins once.
@@ -86,7 +103,7 @@ export default function App() {
       {/* Opening day: covers the customer site until LAUNCH_AT (config.js). */}
       <LaunchCountdown />
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<HomeOrLanding />} />
         <Route path="/product/:id" element={<ProductLink />} />
         <Route path="/cart" element={<RequireLogin><Cart /></RequireLogin>} />
         <Route path="/checkout" element={<RequireLogin><Checkout /></RequireLogin>} />
@@ -158,7 +175,7 @@ export default function App() {
 
         {/* Old links from the multi-shop version go to the store home. */}
         <Route path="/s/*" element={<Navigate to="/" replace />} />
-        <Route path="/shop/*" element={<Navigate to="/" replace />} />
+        <Route path="/shop/*" element={<ShopLink />} />
         <Route path="/directory/*" element={<Navigate to="/" replace />} />
 
         <Route path="*" element={<NotFound />} />
