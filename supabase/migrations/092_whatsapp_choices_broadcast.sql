@@ -174,6 +174,20 @@ $$;
 revoke execute on function public.admin_wa_audience(text, int, boolean) from public, anon;
 grant execute on function public.admin_wa_audience(text, int, boolean) to authenticated;
 
+-- The people a choice reaches, by name (Admin shows the list before sending).
+create or replace function public.admin_wa_audience_people(p_kind text, p_days int default 30, p_skip_app boolean default true)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not is_admin() then raise exception 'Admins only.'; end if;
+  if p_kind not in ('logins', 'ordered', 'inactive') then raise exception 'Choose who to send to.'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('phone', a.phone, 'name', a.name) order by a.name = '', lower(a.name), a.phone)
+                   from wa_audience_list(p_kind, p_days, p_skip_app) a), '[]'::jsonb);
+end
+$$;
+revoke execute on function public.admin_wa_audience_people(text, int, boolean) from public, anon;
+grant execute on function public.admin_wa_audience_people(text, int, boolean) to authenticated;
+
 -- Makes a broadcast with everyone it reaches queued. The wa-broadcast function then sends the queue.
 create or replace function public.admin_wa_campaign(
   p_template text, p_lang text, p_category text, p_header text, p_name_param boolean, p_params jsonb,

@@ -7,7 +7,7 @@ import { fmtDateTime, rupee } from '../../../lib/format.js'
 import { shrunkNote, uploadAppMedia } from '../../../lib/appAdmin.js'
 import {
   AUDIENCE, PRESETS, PRICE, WA_KINDS, saveWaKinds, waAddOptouts, waAudience, waCampaigns, waCreateCampaign, waFailures,
-  waKinds, waOptouts, waRemoveOptout, waRun, waTest,
+  waAudiencePeople, waKinds, waOptouts, waRemoveOptout, waRun, waTest,
 } from '../../../lib/waAdmin.js'
 import AppHeader from './AppHeader.jsx'
 
@@ -252,6 +252,7 @@ function Broadcast() {
           <span className="text-sm font-semibold text-neutral-600">{count == null ? '' : `· about ${money(count * PRICE[category])}`}</span>
         </p>
         <p className="text-xs text-neutral-500">The do-not-send list and blocked customers are always left out. Each number gets it once.</p>
+        {count > 0 && <People kind={kind} days={days} skipApp={skipApp} />}
       </div>
 
       <div className="mt-4 flex flex-wrap items-end gap-2">
@@ -276,6 +277,40 @@ function Broadcast() {
 
       {past?.length > 0 && <Past list={past} onRun={async (c) => { setBusy('send'); setProgress({ total: c.total, sent: c.sent, failed: c.failed }); try { await runAll(c.id, c.total) } catch (e) { setErr(e.message) } setBusy(''); reload() }} busy={!!busy} />}
     </section>
+  )
+}
+
+// The names and numbers a choice reaches, to check before sending.
+function People({ kind, days, skipApp }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ] = useState('')
+  const { data: people, error } = useData(() => (open ? waAudiencePeople(kind, days, skipApp) : Promise.resolve(null)), [open, kind, days, skipApp])
+  const shown = (people ?? []).filter((p) => !q.trim() || `${p.name} ${p.phone}`.toLowerCase().includes(q.trim().toLowerCase()))
+  return (
+    <div className="mt-2">
+      <button type="button" onClick={() => setOpen(!open)} className="text-sm font-semibold underline">{open ? 'Hide the list' : 'See who gets it'}</button>
+      {open && (
+        <div className="mt-2 rounded-xl border border-neutral-200 bg-white p-2">
+          {error && <p className="p-2 text-sm text-red-600">{error.message}</p>}
+          {!people && !error && <p className="p-2 text-sm text-neutral-500">Loading…</p>}
+          {people && (
+            <>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or number" className={`${lfield} h-9 text-sm`} />
+              <ul className="mt-2 max-h-72 divide-y divide-neutral-100 overflow-y-auto text-sm">
+                {shown.map((p, i) => (
+                  <li key={p.phone} className="flex items-center gap-3 py-1.5">
+                    <span className="w-8 text-right text-xs text-neutral-400">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{p.name || <span className="text-neutral-400">No name ({'{{1}}'} = "there")</span>}</span>
+                    <span className="font-mono text-neutral-600">{p.phone}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-neutral-500">{people.length} people{q.trim() ? ` · ${shown.length} match` : ''}</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

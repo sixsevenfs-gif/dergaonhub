@@ -58,6 +58,14 @@ export async function waAudience(kind, days, skipApp) {
   return data
 }
 
+/** Who a choice reaches: [{ phone, name }], names first. */
+export async function waAudiencePeople(kind, days, skipApp) {
+  if (!sb) return [['9000000001', 'Asha Das'], ['9000000002', 'Bina Saikia'], ['9000000003', '']].map(([phone, name]) => ({ phone, name }))
+  const { data, error } = await sb.rpc('admin_wa_audience_people', { p_kind: kind, p_days: Number(days) || 30, p_skip_app: !!skipApp })
+  if (error) throw new Error(missing(error) ? NEEDS : error.message)
+  return data ?? []
+}
+
 const invoke = async (body) => {
   const { data, error } = await sb.functions.invoke('wa-broadcast', { body })
   if (error) {
