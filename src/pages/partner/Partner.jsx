@@ -178,7 +178,7 @@ function PartnerRun({ session }) {
     left.flatMap((o) => o.items).reduce((all, i) => {
       const unit = i.buy_price ?? i.mrp
       const key = `${i.name_snapshot}|${unit ?? ''}`
-      all[key] ??= { key, name: i.name_snapshot, quantity: 0, unit: unit == null ? null : Number(unit), atMrp: i.buy_price == null }
+      all[key] ??= { key, name: i.name_snapshot, quantity: 0, unit: unit == null ? null : Number(unit), atMrp: i.buy_price == null, sabzi: !!i.sabzi }
       all[key].quantity += i.quantity
       return all
     }, {}),
@@ -260,7 +260,7 @@ function PartnerRun({ session }) {
                     {s.name}
                     {s.unit != null && (
                       <span className={`block text-xs font-semibold ${s.atMrp ? 'text-amber-700' : 'text-emerald-700'}`}>
-                        {s.atMrp ? 'MRP ' : 'Pay '}{rupee(s.unit)}{s.quantity > 1 ? ` × ${s.quantity} = ${rupee(s.unit * s.quantity)}` : ''}{s.atMrp ? ' · bargain, pay less' : ''}
+                        {s.atMrp ? 'MRP ' : s.sabzi ? 'Pay sabzi supplier ' : 'Pay '}{rupee(s.unit)}{s.quantity > 1 ? ` × ${s.quantity} = ${rupee(s.unit * s.quantity)}` : ''}{s.atMrp ? ' · bargain, pay less' : ''}
                       </span>
                     )}
                   </span>
@@ -268,7 +268,7 @@ function PartnerRun({ session }) {
                 </li>
               ))}
               {priced && (
-                <li className="flex justify-between py-3 text-base font-semibold"><span>Total at the shop</span><span>{rupee(shopTotal)}</span></li>
+                <li className="flex justify-between py-3 text-base font-semibold"><span>{buying || !rider ? 'Total at the shop' : 'Pay the sabzi supplier'}</span><span>{rupee(shopTotal)}</span></li>
               )}
             </ul>
           )}

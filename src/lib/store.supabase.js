@@ -1091,6 +1091,21 @@ export async function supplierSetStock(name, inStock) {
   notify()
 }
 
+// The supplier's Shop open / closed switch (update 093). Before 093: always open, the switch hidden.
+export async function supplierShopState() {
+  const res = await sb.rpc('supplier_shop_state')
+  if (res.error) return null
+  return res.data
+}
+
+export async function supplierSetShop(open) {
+  const res = await sb.rpc('supplier_set_shop', { p_open: !!open })
+  if (res.error && /supplier_set_shop|schema cache|does not exist/i.test(res.error.message)) fail('Run update 093 in the Supabase SQL Editor first.')
+  check(res)
+  notify()
+  return res.data
+}
+
 // A new item from the supplier: a card in Admin → Wholesale prices (survey_items), with their rate as the shop price.
 export async function supplierAddRequest({ shop, name, size, rate, photo }) {
   let path = ''

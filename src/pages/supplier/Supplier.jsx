@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, ChevronLeft, Clock, ImagePlus, LogIn, LogOut, Minus, PackagePlus, Plus, Search, Send, ShieldCheck, Tag, X } from 'lucide-react'
+import { Camera, Check, ChevronLeft, Clock, ImagePlus, LogIn, LogOut, Minus, PackagePlus, Plus, Power, Search, Send, ShieldCheck, Store, Tag, X } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
 import { btnAccent, btnOutline, card, cx, field } from '../../components/ui.js'
-import { adminSignOut, listSurvey, supplierAddRequest, supplierItems, supplierSession, supplierSetRate, supplierSetStock, supplierSignIn } from '../../lib/store.js'
+import { adminSignOut, listSurvey, supplierAddRequest, supplierItems, supplierSession, supplierSetRate, supplierSetShop, supplierSetStock, supplierShopState, supplierSignIn } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
 import { compressImage } from '../../lib/image.js'
 import { dateStr, fmtClock, rupee, timeAgo } from '../../lib/format.js'
@@ -62,7 +62,9 @@ const basePack = (i) => i.packs[0] ?? { size: UNIT_WORD[i.unit] ?? 'kg', qty: 1 
 const packRate = (i) => (i.rate == null ? null : Math.round(i.rate * basePack(i).qty * 100) / 100)
 
 function SupplierRun({ session }) {
-  const { data: items, error, reload } = useData(supplierItems)
+  const { data: items, error, reload: reloadItems } = useData(supplierItems)
+  const { data: shop, reload: reloadShop } = useData(supplierShopState)
+  const reload = () => { reloadItems(); reloadShop() }
   const [tab, setTab] = useState('rates')
   const [toast, setToast] = useState('')
   useEffect(() => {
@@ -94,7 +96,7 @@ function SupplierRun({ session }) {
       </nav>
 
       {error && <p className="mt-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-700">{error.message}</p>}
-      {tab === 'rates' && items && <Rates items={items} onChanged={reload} onToast={setToast} />}
+      {tab === 'rates' && items && <Rates items={items} shop={shop} onChanged={reload} onToast={setToast} />}
       {tab === 'new' && <NewItem session={session} onToast={setToast} />}
       {tab === 'rates' && !items && !error && <p className="mt-10 text-center text-muted">Loading…</p>}
 
@@ -109,7 +111,40 @@ function SupplierRun({ session }) {
 
 const FILTERS = [['all', 'All'], ['old', 'Not updated today'], ['out', 'Out of stock']]
 
-function Rates({ items, onChanged, onToast }) {
+// The big Shop open / closed switch (update 093): closed puts every item out of stock in the apps; opening brings
+// back the ones that were in stock.
+function ShopSwitch({ shop, onChanged, onToast }) {
+  const [busy, setBusy] = useState(false)
+  if (!shop) return null
+  const open = shop.open
+  const flip = async () => {
+    if (open && !window.confirm('Close the shop? Every item shows Out of stock in the app until you open it again.')) return
+    setBusy(true)
+    try {
+      const r = await supplierSetShop(!open)
+      onToast(open ? `Shop closed · ${r.changed} items out of stock` : `Shop open · ${r.changed} items back in stock`)
+      onChanged()
+    } catch (err) {
+      onToast(err.message)
+    }
+    setBusy(false)
+  }
+  return (
+    <button type="button" disabled={busy} onClick={flip} aria-pressed={open}
+      className={cx('mt-2 flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white shadow-lg active:scale-[.99] disabled:opacity-60', open ? 'bg-brand' : 'bg-red-600')}>
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/20">{open ? <Store size={24} /> : <Power size={24} />}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xl font-bold leading-tight">{open ? 'Shop is OPEN' : 'Shop is CLOSED'}</span>
+        <span className="block text-sm text-white/85">{open ? 'Customers can order your items. Tap to close the shop.' : 'All items show Out of stock. Tap to open the shop.'}</span>
+      </span>
+      <span className={cx('relative h-8 w-14 shrink-0 rounded-full', open ? 'bg-white/90' : 'bg-white/35')}>
+        <span className={cx('absolute top-1 h-6 w-6 rounded-full shadow transition-all', open ? 'left-7 bg-brand' : 'left-1 bg-white')} />
+      </span>
+    </button>
+  )
+}
+
+function Rates({ items, shop, onChanged, onToast }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
   const [open, setOpen] = useState(null)
@@ -120,7 +155,9 @@ function Rates({ items, onChanged, onToast }) {
     (!q.trim() || i.name.toLowerCase().includes(q.trim().toLowerCase()))
     && (filter === 'old' ? !isToday(i.updated_at) : filter === 'out' ? !i.in_stock : true))
 
+  const closed = shop?.open === false
   const toggleStock = async (i) => {
+    if (closed) return onToast('The shop is closed. Open it first.')
     setBusy(i.name)
     try {
       await supplierSetStock(i.name, !i.in_stock)
@@ -134,7 +171,8 @@ function Rates({ items, onChanged, onToast }) {
 
   return (
     <section className="mt-2">
-      <div className="grid grid-cols-3 gap-2 text-center">
+      <ShopSwitch shop={shop} onChanged={onChanged} onToast={onToast} />
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
         <Stat value={items.length} label="items" />
         <Stat value={`${done}/${items.length}`} label="updated today" good={done === items.length} />
         <Stat value={out} label="out of stock" warn={out > 0} />
@@ -171,7 +209,7 @@ function Rates({ items, onChanged, onToast }) {
             </button>
             <div className="grid grid-cols-2 gap-2 border-t border-line p-2.5">
               <button type="button" onClick={() => setOpen(i)} className={`${btnOutline} h-11 text-sm`}><Tag size={16} /> Change rate</button>
-              <button type="button" disabled={busy === i.name} onClick={() => toggleStock(i)} aria-pressed={!i.in_stock}
+              <button type="button" disabled={busy === i.name || closed} onClick={() => toggleStock(i)} aria-pressed={!i.in_stock}
                 className={cx('flex h-11 items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold disabled:opacity-50',
                   i.in_stock ? 'bg-mint text-brand' : 'bg-red-600 text-white')}>
                 {i.in_stock ? <><Check size={16} /> In stock</> : <><X size={16} /> Out of stock</>}

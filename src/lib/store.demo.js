@@ -1323,11 +1323,36 @@ export async function supplierSetRate(name, rate) {
 }
 
 export async function supplierSetStock(name, inStock) {
+  if (demoAs() === 'supplier' && supDb().shop?.open === false) fail('The shop is closed. Tap "Open shop" first.')
   const ks = supPacks(name).filter((k) => k.available !== !!inStock)
   if (!ks.length) return
   for (const k of ks) k.available = !!inStock
   supDb().log.unshift({ id: newId(), at: now(), by_name: supWho(), item: ks[0].name, kind: 'stock', in_stock: !!inStock, prices: [] })
   commit()
+}
+
+export async function supplierShopState() {
+  const d = supDb()
+  d.shop ??= { open: true, changed_at: null, changed_by: '', kept: [] }
+  return { open: d.shop.open, changed_at: d.shop.changed_at, changed_by: d.shop.changed_by }
+}
+
+export async function supplierSetShop(open) {
+  const d = supDb()
+  d.shop ??= { open: true, changed_at: null, changed_by: '', kept: [] }
+  if (d.shop.open === !!open) return { open: d.shop.open, changed: 0 }
+  let n = 0
+  if (!open) {
+    d.shop.kept = d.packs.filter((k) => k.available).map((k) => k.product_id)
+    for (const k of d.packs) if (k.available) { k.available = false; n++ }
+  } else {
+    for (const k of d.packs) if (d.shop.kept.includes(k.product_id) && !k.available) { k.available = true; n++ }
+    d.shop.kept = []
+  }
+  Object.assign(d.shop, { open: !!open, changed_at: now(), changed_by: supWho() })
+  d.log.unshift({ id: newId(), at: now(), by_name: supWho(), item: open ? 'Shop opened' : 'Shop closed', kind: 'shop', in_stock: !!open, prices: [] })
+  commit()
+  return { open: !!open, changed: n }
 }
 
 export async function supplierAddRequest({ shop, name, size, rate, photo }) {

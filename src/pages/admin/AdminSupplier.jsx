@@ -3,7 +3,7 @@ import { Carrot, Check, ExternalLink, History, ListPlus, RefreshCw, SlidersHoriz
 import { lbtnDark, lbtnOutline, lcard, lfieldBase } from '../../components/ui.js'
 import {
   adminSaveSupplierSettings, adminSupplierApplyRule, adminSupplierLog, adminSupplierManage, adminSupplierMarkup,
-  adminSupplierProducts, adminSupplierSettings, supplierItems,
+  adminSupplierProducts, adminSupplierSettings, supplierItems, supplierSetShop, supplierShopState,
 } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
 import { dateStr, fmtDateTime, rupee } from '../../lib/format.js'
@@ -20,9 +20,10 @@ export default function AdminSupplier() {
   const { data: items, error, reload } = useData(supplierItems)
   const { data: settings, reload: reloadSettings } = useData(adminSupplierSettings)
   const { data: log = [], reload: reloadLog } = useData(adminSupplierLog)
+  const { data: shop, reload: reloadShop } = useData(supplierShopState)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
-  const refresh = () => { reload(); reloadLog(); reloadSettings() }
+  const refresh = () => { reload(); reloadLog(); reloadSettings(); reloadShop() }
   const run = async (fn, ok) => {
     setErr('')
     setMsg('')
@@ -52,6 +53,17 @@ export default function AdminSupplier() {
         </p>
       </div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>}
+
+      {shop && (
+        <div className={`${lcard} flex flex-wrap items-center gap-3 p-3 ${shop.open ? '' : 'border-red-200 bg-red-50'}`}>
+          <span className={`h-3 w-3 rounded-full ${shop.open ? 'bg-green-600' : 'bg-red-600'}`} />
+          <span className="font-bold">{shop.open ? "Supplier's shop is open" : "Supplier's shop is closed: every sabzi is Out of stock"}</span>
+          {shop.changed_at && <span className="text-xs text-neutral-500">{shop.changed_by || 'Supplier'} · {fmtDateTime(shop.changed_at)}</span>}
+          <button type="button" onClick={() => run(() => supplierSetShop(!shop.open), shop.open ? 'Shop closed.' : 'Shop opened.')} className={`${lbtnOutline} ml-auto min-h-9 px-3 text-sm`}>
+            {shop.open ? 'Close it' : 'Open it'}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Items" value={list.length} />
@@ -164,7 +176,7 @@ function ItemCard({ item, settings, onMarkup }) {
   )
 }
 
-const KIND = { rate: 'Rate', stock: 'Stock', markup: 'Markup', rule: 'Rule put on all' }
+const KIND = { rate: 'Rate', stock: 'Stock', markup: 'Markup', rule: 'Rule put on all', shop: 'Shop' }
 
 function Log({ log, items }) {
   // Rates are kept per kg; show them for the item's smallest pack (500 g), as the supplier writes them.
@@ -185,12 +197,13 @@ function Log({ log, items }) {
         {shown.map((l) => (
           <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 py-2">
             <span className="w-28 shrink-0 text-xs text-neutral-500">{fmtDateTime(l.at)}</span>
-            <span className="font-semibold">{l.item}</span>
+            {l.kind !== 'shop' && <span className="font-semibold">{l.item}</span>}
             <span className="text-neutral-600">
               {l.kind === 'rate' && rateText(l)}
               {l.kind === 'stock' && (l.in_stock ? <span className="text-green-700">Back in stock</span> : <span className="text-red-600">Out of stock</span>)}
               {l.kind === 'markup' && <>Markup {l.new_rate == null ? 'back to slab' : `${l.new_rate}%`}</>}
               {l.kind === 'rule' && KIND.rule}
+              {l.kind === 'shop' && (l.in_stock ? <span className="text-green-700">Shop opened</span> : <span className="text-red-600">Shop closed: all out of stock</span>)}
             </span>
             {(l.prices ?? []).filter((p) => p.old_price !== p.new_price).map((p) => (
               <span key={p.size} className="rounded bg-neutral-100 px-1.5 text-xs">{p.size}: ₹{p.old_price} → ₹{p.new_price}</span>

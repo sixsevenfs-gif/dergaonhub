@@ -262,7 +262,7 @@ function ShopPrice({ item: i }) {
   const unit = shopUnit(i)
   const line = i.quantity > 1 ? `${rupee(unit)} × ${i.quantity} = ${rupee(unit * i.quantity)}` : rupee(unit)
   return i.buy_price != null ? (
-    <span className="block text-xs font-semibold text-emerald-700 no-underline">Pay {line}</span>
+    <span className="block text-xs font-semibold text-emerald-700 no-underline">{i.sabzi ? 'Pay sabzi supplier' : 'Pay'} {line}</span>
   ) : (
     <span className="block text-xs font-semibold text-amber-700 no-underline">MRP {line} · bargain, pay less</span>
   )
@@ -513,7 +513,11 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
   const onWaySent = sent('on_the_way')
   const allPicked = o.items.length > 0 && o.items.every((i) => picked.includes(i.id))
   // Shop prices come with the order from update 043 on; without them the list shows no prices.
-  const priced = o.items.some((i) => i.buy_price != null || i.mrp != null)
+  // The full shop list with prices: riders only while they buy at the shop; the owner always (as before).
+  const priced = (buying || isAdmin) && o.items.some((i) => i.buy_price != null || i.mrp != null)
+  // Update 093: the sabzi supplier's price shows even while riders don't buy at the shop (Settings switch off).
+  const sabzi = o.items.filter((i) => i.sabzi && i.buy_price != null && !locked.includes(i.id))
+  const sabziTotal = sabzi.reduce((s, i) => s + Number(i.buy_price) * i.quantity, 0)
   const toBuy = o.items.filter((i) => !locked.includes(i.id))
   const shopTotal = toBuy.reduce((s, i) => s + shopUnit(i) * i.quantity, 0)
   const atMrp = toBuy.filter((i) => i.buy_price == null)
@@ -667,6 +671,11 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
                 </li>
               ))}
             </ul>
+            {!buying && !isAdmin && sabzi.length > 0 && !done && (
+              <p className="mt-2 flex justify-between rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-800">
+                <span>Pay the sabzi supplier</span><span>{rupee(sabziTotal)}</span>
+              </p>
+            )}
             {priced && !done && (
               <div className="mt-2 rounded-xl bg-emerald-500/[0.08] px-3 py-2.5">
                 <div className="flex items-center justify-between text-base font-semibold">
