@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Instagram } from 'lucide-react'
-import { LEGAL } from '../config.js'
+import { LEGAL, companyOf, showGroup } from '../config.js'
 import { JholzoText } from './Wordmark.jsx'
 
 const POLICY_LINKS = [
@@ -22,7 +22,7 @@ export default function Footer({ store }) {
         </p>
         <p className="mt-2 text-[13px] text-ink">Your town’s store, at your door.</p>
         <p className="mt-1 text-[12px]">Launched 1 November 2026 · Now delivering in Dergaon</p>
-        <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">{LEGAL.GROUP_LINE}</p>
+        {showGroup(store) && <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">{LEGAL.GROUP_LINE}</p>}
         <a href={LEGAL.INSTAGRAM} target="_blank" rel="noreferrer" className="mt-4 inline-flex h-10 items-center gap-2 rounded-full border border-line px-4 text-[13px] font-semibold text-ink">
           <Instagram size={18} className="text-[#E1306C]" /> Follow us on Instagram · @jholzo
         </a>
@@ -37,7 +37,7 @@ export default function Footer({ store }) {
           <Link key={slug} to={`/policy/${slug}`} className="text-ink/80 underline-offset-4 hover:underline">{label}</Link>
         ))}
       </nav>
-      <p className="pt-2 text-xs">© {new Date().getFullYear()} {LEGAL.COMPANY} · FSSAI: {LEGAL.FSSAI}</p>
+      <p className="pt-2 text-xs">© {new Date().getFullYear()} {companyOf(store)} · FSSAI: {LEGAL.FSSAI}</p>
     </footer>
   )
 }

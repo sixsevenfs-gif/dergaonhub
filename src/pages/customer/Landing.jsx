@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
 import html from './landing.html?raw'
+import { LEGAL, showGroup } from '../../config.js'
+import { getStore } from '../../lib/store.js'
+import { useData } from '../../lib/useData.js'
 import './landing.css'
 
 // jholzo.com home: the "Download Jholzo" page for the posters' QR code (Google Play and App Store buttons).
@@ -9,6 +12,12 @@ import './landing.css'
 
 export default function Landing() {
   const root = useRef(null)
+  const { data: store } = useData(getStore)
+  // The group's name only when Admin → Settings shows it (else the brand).
+  useEffect(() => {
+    const co = root.current?.querySelector('#lp-co')
+    if (co) co.textContent = `© 2026 ${showGroup(store) ? LEGAL.COMPANY : LEGAL.BRAND}`
+  }, [store])
   useEffect(() => {
     const el = root.current
     const title = document.title

@@ -1,7 +1,7 @@
 {
   "name": "Jholzo",
   "short_name": "Jholzo",
-  "description": "Your town’s store, at your door. Powered by Malchetra Group.",
+  "description": "Your town’s store, at your door.",
   "start_url": "/shop",
   "display": "standalone",
   "background_color": "#FFFFFF",

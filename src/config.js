@@ -45,3 +45,9 @@ export const LEGAL = {
   COMPLAINT_HOURS: 24, // report damaged / wrong / missing items within this many hours
   LAST_UPDATED: '7 November 2026',
 }
+
+// Admin → Settings → "Show Powered by Malchetra Group": on, the group's name shows everywhere on the website (logo
+// line, footer, policies, bill, download page); off, nowhere. Hidden until the setting has loaded, so it never flashes.
+export const showGroup = (store) => store?.show_powered_by === true
+/** Who runs the shop, for the policy pages and the footer: the group when it is shown, else the brand. */
+export const companyOf = (store) => (showGroup(store) ? LEGAL.COMPANY : LEGAL.BRAND)

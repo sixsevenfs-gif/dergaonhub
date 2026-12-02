@@ -255,11 +255,11 @@ function SettingsForm({ store }) {
         <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3">
           <span className="text-sm">
             <b>Show "Powered by {LEGAL.COMPANY}"</b>
-            <span className="block text-neutral-500">Under the logo and on the PDF bill. The footer always shows "{LEGAL.GROUP_LINE}".</span>
+            <span className="block text-neutral-500">On: the group's name shows on the website and apps (under the logo, footer, About us and policies, PDF bill, download page). Off: nowhere.</span>
             {v.show_powered_by === undefined && !DEMO_MODE && <span className="mt-1 block text-xs text-orange-700">Run supabase/migrations/010_powered_by.sql first.</span>}
           </span>
           {(v.show_powered_by !== undefined || DEMO_MODE) && (
-            <Toggle checked={v.show_powered_by !== false} onChange={(on) => setV({ ...v, show_powered_by: on })} label="Show Powered by" />
+            <Toggle checked={v.show_powered_by === true} onChange={(on) => setV({ ...v, show_powered_by: on })} label="Show Powered by" />
           )}
         </div>
       </section>

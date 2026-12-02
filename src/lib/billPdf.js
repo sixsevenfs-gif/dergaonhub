@@ -1,7 +1,7 @@
 // The bill as a PDF (A6-width receipt), made in the browser. jsPDF's built-in font has no ₹ sign,
 // so amounts are written as "Rs. 285".
 import { jsPDF } from 'jspdf'
-import { LEGAL } from '../config.js'
+import { LEGAL, showGroup } from '../config.js'
 import { inPartnerApp, partnerAppShare } from './partnerApp.js'
 
 const rs = (n) => {
@@ -30,7 +30,7 @@ export function billPdf({ order, items, store }) {
   doc.text('JHOLZO', L, 13)
   doc.setFont('helvetica', 'normal')
   // "Powered by" follows the switch in Admin → Settings.
-  if (store?.show_powered_by !== false) {
+  if (showGroup(store)) {
     doc.setFontSize(6.5)
     doc.setTextColor(200, 225, 205)
     doc.text(`POWERED BY ${LEGAL.COMPANY.toUpperCase()}`, L, 18.5)

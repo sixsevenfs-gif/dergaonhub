@@ -3,7 +3,9 @@ import { useLocation } from 'react-router-dom'
 import { Instagram } from 'lucide-react'
 import { JholzoText } from './Wordmark.jsx'
 import { WhatsAppIcon } from './icons.jsx'
-import { LAUNCH_AT, LEGAL } from '../config.js'
+import { LAUNCH_AT, LEGAL, showGroup } from '../config.js'
+import { getStore } from '../lib/store.js'
+import { useData } from '../lib/useData.js'
 
 // On this computer only (npm run dev): ?launchtest=10 makes the launch 10 seconds away, to try the opening moment.
 const testSeconds = import.meta.env.DEV && Number(new URLSearchParams(window.location.search).get('launchtest'))
@@ -43,6 +45,7 @@ export default function LaunchCountdown() {
   const [preview] = useState(previewing)
   const [celebrate, setCelebrate] = useState(false)
   const [closed, setClosed] = useState(false)
+  const { data: store } = useData(getStore)
   const staffPage = /^\/(admin|partner)/.test(pathname)
   const waiting = now < LAUNCH
   const show = !staffPage && !preview && !closed && (waiting || celebrate)
@@ -142,7 +145,7 @@ export default function LaunchCountdown() {
           </>
         )}
 
-        <span className="absolute bottom-8 text-[9px] uppercase tracking-[0.4em] text-white/30 sm:bottom-12">Powered by {LEGAL.COMPANY}</span>
+        {showGroup(store) && <span className="absolute bottom-8 text-[9px] uppercase tracking-[0.4em] text-white/30 sm:bottom-12">Powered by {LEGAL.COMPANY}</span>}
       </div>
 
       {celebrate && GOLD_DUST.map((c, i) => (

@@ -1,7 +1,7 @@
 // Policy page text. Business details come from LEGAL in src/config.js; timings and fees from
 // Admin → Settings, so the pages always match how the store actually works.
 // Plain-language starting point: have it checked by someone qualified before launch.
-import { CONFIG, LEGAL } from '../config.js'
+import { CONFIG, LEGAL, companyOf, showGroup } from '../config.js'
 import { fmtTime, rupee } from '../lib/format.js'
 import { deliveryRules, expressTimeText } from '../lib/delivery.js'
 
@@ -54,7 +54,9 @@ export const POLICIES = {
         ]} />
         <H>Who we are</H>
         <P>
-          {LEGAL.BRAND} is part of {LEGAL.COMPANY}, founded by co-founders Pinku Chetry and Dijendra Mallah.
+          {showGroup(store)
+            ? <>{LEGAL.BRAND} is part of {LEGAL.COMPANY}, founded by co-founders Pinku Chetry and Dijendra Mallah.</>
+            : <>{LEGAL.BRAND} was started by Pinku Chetry, and today a small team right here in Dergaon picks, packs and delivers every order.</>}
         </P>
         <H>Our vision</H>
         <P>
@@ -96,7 +98,7 @@ export const POLICIES = {
         </P>
         <H>Grievance officer</H>
         <P>
-          {LEGAL.GRIEVANCE_OFFICER || `Customer Support, ${LEGAL.BRAND}`}, {LEGAL.COMPANY}, {LEGAL.ADDRESS}. Contact: {contactLine(store)}. We acknowledge
+          {LEGAL.GRIEVANCE_OFFICER || `Customer Support, ${LEGAL.BRAND}`}{showGroup(store) ? `, ${LEGAL.COMPANY}` : ''}, {LEGAL.ADDRESS}. Contact: {contactLine(store)}. We acknowledge
           complaints within 48 hours and aim to resolve them within one month.
         </P>
       </>
@@ -107,7 +109,7 @@ export const POLICIES = {
     title: 'Privacy policy',
     body: (store) => (
       <>
-        <P>This policy explains what information {LEGAL.BRAND} ({LEGAL.COMPANY}) collects and how we use it.</P>
+        <P>This policy explains what information {LEGAL.BRAND}{showGroup(store) ? ` (${LEGAL.COMPANY})` : ''} collects and how we use it.</P>
         <H>What we collect</H>
         <UL items={[
           'Your name, phone number, delivery address and area, which you enter at checkout.',
@@ -171,7 +173,7 @@ export const POLICIES = {
     body: (store) => (
       <>
         <P>
-          By ordering on {LEGAL.BRAND}, run by {LEGAL.COMPANY}, you agree to these terms. Please read them along with
+          By ordering on {LEGAL.BRAND}{showGroup(store) ? `, run by ${companyOf(store)},` : ''} you agree to these terms. Please read them along with
           our Refund & cancellation and Delivery policies.
         </P>
         <H>Orders</H>
