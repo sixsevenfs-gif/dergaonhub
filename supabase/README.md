@@ -168,6 +168,26 @@ Pay-now UPI orders get their confirmation from you after the payment check. One 
 If an automatic message fails (for example a template is not approved yet), the rider page
 says so and offers the WhatsApp button instead. Every message is listed under the order.
 
+### Choosing messages and broadcasts (update 092)
+
+WhatsApp costs per message (Utility about ₹0.115, Marketing about ₹0.85 in India) and the app's notifications are free,
+so **Admin → App → WhatsApp** chooses which order messages go (it starts with Order confirmed and Order cancelled only)
+and sends broadcasts (one approved template to many numbers, leaving out people who have the app).
+
+1. Supabase → SQL Editor → paste `migrations/092_whatsapp_choices_broadcast.sql` → Run.
+2. Deploy both functions:
+   ```
+   npx supabase functions deploy notify-whatsapp --no-verify-jwt --use-api --project-ref <project ref>
+   npx supabase functions deploy wa-broadcast --use-api --project-ref <project ref>
+   ```
+3. Templates (WhatsApp Manager → Manage templates → Create), language English:
+   - `order_cancelled` (Utility): Hello {{1}}, your Jholzo order #{{2}} has been cancelled. Reason: {{3}}. If you paid
+     online, the money will come back to you. For help, call or WhatsApp us at 9181061864.
+   - `jholzo_app_launch` (Marketing, Image header): Hi {{1}}, the Jholzo app is here! … with two Visit website buttons
+     (Google Play, App Store) and a Marketing opt-out button.
+   - `jholzo_one_rupee_deal` (Marketing, Image header): Hi {{1}}, today's ₹1 deal is live! Get {{2}} for just ₹1 with
+     your order above ₹{{3}}. … with an "Order now" button and a Marketing opt-out button.
+
 ## Telegram order alerts
 
 Every new order arrives on your phone as a Telegram message with the exact time, name, phone, address

@@ -520,7 +520,8 @@ function SettingsForm({ store }) {
           <div>
             <h2 className="font-bold">Automatic WhatsApp messages</h2>
             <p className="text-sm text-neutral-500">
-              When on, customers get "Order placed", "Rider on the way" and "Arriving soon" on WhatsApp without anyone tapping Send.
+              When on, customers get order messages on WhatsApp without anyone tapping Send. Which ones (Order confirmed, Cancelled,
+              On the way, the bill) is chosen in <Link to="/admin/app/whatsapp" className="font-semibold underline">App → WhatsApp</Link>.
               Needs the WhatsApp Cloud API set up first (supabase/README.md). When off, the rider page opens WhatsApp with the message ready.
             </p>
           </div>

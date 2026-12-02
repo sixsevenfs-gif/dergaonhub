@@ -444,7 +444,8 @@ export function MessageButton({ order, store, kind, auto, before, label, icon: I
       setBusy(true)
       if (await step()) {
         const res = await sendAutoMessage({ orderId: order.id, kind })
-        if (!res.sent) {
+        // Switched off in Admin → App → WhatsApp (update 092): the step is saved, no message is due.
+        if (!res.sent && res.reason !== 'off') {
           setFallback(true)
           onError(`Automatic message not sent${res.error ? ` (${res.error})` : ''}. Send it on WhatsApp instead.`)
         }
@@ -543,6 +544,9 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
   // if that message failed (for example the template is not approved yet).
   const autoBillFailed = !!o.messages?.some((m) => m.kind === 'delivered' && m.channel === 'auto' && !m.ok) && !billSent
   const showBillButton = !auto || autoBillFailed
+  // Update 092: with automatic WhatsApp on, the owner chooses which messages go; one switched off is not sent at all
+  // (the app's free notification tells the customer). Before 092 (no list) every one goes.
+  const waOff = (k) => auto && Array.isArray(store.wa_kinds) && !store.wa_kinds.includes(k)
 
   return (
     <article className={`${card} overflow-hidden ${done && billSent ? 'opacity-70' : ''}`}>
@@ -694,7 +698,7 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
               {mayConfirm && (
                 <div className="flex gap-2">
                   <button type="button" onClick={run(() => confirmOrder(o.id))} className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-3 font-semibold text-white"><Check size={18} /> Confirm order</button>
-                  {isAdmin && !sent('placed') && <MessageButton order={o} store={store} kind="placed" auto={auto} label="Order placed msg" icon={Check} onError={setError} />}
+                  {isAdmin && !sent('placed') && !waOff('placed') && <MessageButton order={o} store={store} kind="placed" auto={auto} label="Order placed msg" icon={Check} onError={setError} />}
                 </div>
               )}
             </div>
@@ -702,7 +706,17 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
 
           {(stage === 'ready' || stage === 'on_the_way' || stage === 'arriving') && (
             <div className="space-y-2">
-              {stage !== 'ready' && onWaySent ? (
+              {waOff('on_the_way') ? (
+                stage === 'ready' ? (
+                  <button type="button" onClick={run(() => setDispatch(o.id, 'on_the_way'))} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 text-[15px] font-semibold text-white active:scale-[.99]">
+                    <Bike size={18} /> On the way
+                  </button>
+                ) : (
+                  <p className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 text-[15px] font-semibold text-emerald-700">
+                    <Check size={18} /> On the way · the customer gets an app notification
+                  </p>
+                )
+              ) : stage !== 'ready' && onWaySent ? (
                 <p className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-3 text-[15px] font-semibold text-emerald-700">
                   <Check size={18} /> “On the way” sent to the customer · {clock(onWaySent.at)}
                 </p>

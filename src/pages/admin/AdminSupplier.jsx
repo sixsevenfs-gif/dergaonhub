@@ -71,7 +71,7 @@ export default function AdminSupplier() {
       </div>
       {items && !list.length && <p className={`${lcard} p-6 text-center text-neutral-500`}>No items on the supplier's list. Add them below.</p>}
 
-      <Log log={log} />
+      <Log log={log} items={list} />
       <Manage onChanged={refresh} />
     </div>
   )
@@ -133,7 +133,7 @@ function ItemCard({ item, settings, onMarkup }) {
         <div className="min-w-0 flex-1">
           <div className="font-bold leading-tight">{item.name}</div>
           <div className="text-xs text-neutral-500">
-            Rate {money(item.rate)} / {unit} · {item.updated_at ? (isToday(item.updated_at) ? 'today' : fmtDateTime(item.updated_at)) : 'no rate yet'}
+            Rate {money(item.rate == null ? null : item.rate * (item.packs[0]?.qty ?? 1))} for {item.packs[0]?.size ?? unit} · {item.updated_at ? (isToday(item.updated_at) ? 'today' : fmtDateTime(item.updated_at)) : 'no rate yet'}
           </div>
         </div>
         {!item.in_stock && <span className="shrink-0 rounded-full bg-red-100 px-2 py-1 text-xs font-semibold text-red-700">Out of stock</span>}
@@ -166,7 +166,15 @@ function ItemCard({ item, settings, onMarkup }) {
 
 const KIND = { rate: 'Rate', stock: 'Stock', markup: 'Markup', rule: 'Rule put on all' }
 
-function Log({ log }) {
+function Log({ log, items }) {
+  // Rates are kept per kg; show them for the item's smallest pack (500 g), as the supplier writes them.
+  const packOf = (name) => items.find((i) => i.name.toLowerCase() === String(name).toLowerCase())?.packs[0]
+  const rateText = (l) => {
+    const k = packOf(l.item)
+    const q = l.unit === 'kg' || l.unit === 'pc' ? (k?.qty ?? 1) : 1
+    const at = (v) => (v == null ? '—' : money(v * q))
+    return <>{KIND.rate}: {at(l.old_rate)} → <b>{at(l.new_rate)}</b> for {k?.size ?? UNIT_WORD[l.unit] ?? 'kg'}</>
+  }
   const [all, setAll] = useState(false)
   if (!log.length) return null
   const shown = all ? log : log.slice(0, 12)
@@ -179,7 +187,7 @@ function Log({ log }) {
             <span className="w-28 shrink-0 text-xs text-neutral-500">{fmtDateTime(l.at)}</span>
             <span className="font-semibold">{l.item}</span>
             <span className="text-neutral-600">
-              {l.kind === 'rate' && <>{KIND.rate}: {money(l.old_rate)} → <b>{money(l.new_rate)}</b> / {UNIT_WORD[l.unit] ?? 'kg'}</>}
+              {l.kind === 'rate' && rateText(l)}
               {l.kind === 'stock' && (l.in_stock ? <span className="text-green-700">Back in stock</span> : <span className="text-red-600">Out of stock</span>)}
               {l.kind === 'markup' && <>Markup {l.new_rate == null ? 'back to slab' : `${l.new_rate}%`}</>}
               {l.kind === 'rule' && KIND.rule}

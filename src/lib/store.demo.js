@@ -1315,7 +1315,7 @@ export async function supplierSetRate(name, rate) {
   const ks = supPacks(name)
   if (!ks.length) fail('Item not found. Reload the page.')
   const old = ks[0].cost == null ? null : Math.round((ks[0].cost / qtyOf(ks[0].size)) * 100) / 100
-  if (demoAs() === 'supplier' && old > 0 && (r > old * 3 || r < old / 3)) fail(`That is very different from the old rate (₹${old}). Check it, or call Jholzo to change it.`)
+  if (demoAs() === 'supplier' && old > 0 && (r > old * 3 || r < old / 3)) fail('That is very different from the old rate. Check it, or call Jholzo to change it.')
   for (const k of ks) Object.assign(k, { cost: Math.round(r * qtyOf(k.size) * 100) / 100, updated_at: now() })
   const prices = supReprice(name)
   supDb().log.unshift({ id: newId(), at: now(), by_name: supWho(), item: ks[0].name, kind: 'rate', unit: unitOf(ks[0].size), old_rate: old, new_rate: r, prices })
@@ -1339,6 +1339,10 @@ export async function supplierAddRequest({ shop, name, size, rate, photo }) {
   }
   db.survey.unshift(row)
   commitPhoto(() => db.survey.shift())
+}
+
+export async function partnerSabziRates() {
+  return (await supplierItems()).map((i) => ({ name: i.name, photo: i.photo, in_stock: i.in_stock, updated_at: i.updated_at, packs: i.packs.map((k) => ({ size: k.size, cost: k.cost })) }))
 }
 
 export async function adminSupplierLog() {

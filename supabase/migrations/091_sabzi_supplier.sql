@@ -200,7 +200,7 @@ revoke execute on function public.supplier_reprice(text) from public, anon, auth
 -- 5. What the supplier can do ----------------------------------------------------------------------------------
 -- The new rate for one item (₹ per kg / per piece / per pack). Every pack of it gets its buy price and a new
 -- customer price. A rate more than 3× or less than a third of the old one is refused for the supplier (a typing
--- slip like 500 for 50): the owner can still set it.
+-- slip like 500 for 50): the owner can still set it. Open orders whose item is not bought yet move to the new rate.
 create or replace function public.supplier_set_rate(p_name text, p_rate numeric) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -224,7 +224,7 @@ begin
       v_unit := supplier_unit(r.size);
       if r.cost is not null then v_old := round(r.cost / supplier_qty(r.size), 2); end if;
       if not v_owner and v_old > 0 and (p_rate > v_old * 3 or p_rate < v_old / 3) then
-        raise exception 'That is very different from the old rate (₹%). Check it, or call Jholzo to change it.', v_old;
+        raise exception 'That is very different from the old rate. Check it, or call Jholzo to change it.';
       end if;
     end if;
     insert into product_costs (product_id, cost) values (r.id, round(p_rate * supplier_qty(r.size), 2))
@@ -232,6 +232,16 @@ begin
     v_n := v_n + 1;
   end loop;
   if v_n = 0 then raise exception 'Item not found. Reload the page.'; end if;
+  -- Orders not delivered yet whose item is not bought yet: the rider pays the shop today's rate, so their buy
+  -- price (what the partner page shows to pay, and the profit) moves to the new rate too.
+  insert into order_item_costs (order_item_id, cost)
+  select oi.id, c.cost from order_items oi
+  join orders o on o.id = oi.order_id and o.status in ('placed', 'confirmed')
+  join products p on p.id = oi.product_id and lower(p.name) = lower(trim(p_name))
+  join supplier_products sp on sp.product_id = p.id
+  join product_costs c on c.product_id = p.id
+  where not oi.picked
+  on conflict (order_item_id) do update set cost = excluded.cost;
   v_prices := supplier_reprice(p_name);
   insert into supplier_price_log (by_name, item, kind, unit, old_rate, new_rate, prices)
   values (supplier_actor_name(), trim(p_name), 'rate', v_unit, v_old, p_rate, v_prices);
@@ -259,6 +269,32 @@ end
 $$;
 revoke execute on function public.supplier_set_stock(text, boolean) from public, anon;
 grant execute on function public.supplier_set_stock(text, boolean) to authenticated;
+
+-- What riders pay the shop for each sabzi pack today (the partner page's "Sabzi rates"). Riders and the owner only.
+create or replace function public.partner_sabzi_rates() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (is_admin() or is_rider()) then raise exception 'Only Jholzo riders can see this.'; end if;
+  return coalesce((
+    select jsonb_agg(g order by g ->> 'name')
+    from (
+      select jsonb_build_object(
+        'name', min(p.name),
+        'photo', (array_agg(p.photo_url order by supplier_qty(p.size)))[1],
+        'in_stock', bool_and(p.available),
+        'updated_at', max(c.updated_at),
+        'packs', jsonb_agg(jsonb_build_object('size', p.size, 'cost', c.cost) order by supplier_qty(p.size))
+      ) g
+      from supplier_products sp
+      join products p on p.id = sp.product_id and p.status = 'active'
+      left join product_costs c on c.product_id = p.id
+      group by lower(p.name)
+    ) x
+  ), '[]'::jsonb);
+end
+$$;
+revoke execute on function public.partner_sabzi_rates() from public, anon;
+grant execute on function public.partner_sabzi_rates() to authenticated;
 
 -- 6. What the owner can do (Admin → Sabzi supplier) -------------------------------------------------------------
 -- One item's own markup (null = back to the slab); its packs are re-priced at once.

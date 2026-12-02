@@ -5,6 +5,7 @@ import Wordmark from '../../components/Wordmark.jsx'
 import PartnerLogin from './PartnerLogin.jsx'
 import PartnerOrderCard from './PartnerOrderCard.jsx'
 import StockButton from './StockSheet.jsx'
+import SabziRatesButton from './SabziRates.jsx'
 import { stageOf } from './stage.js'
 import { card } from '../../components/ui.js'
 import { adminSignOut, getStore, partnerCheck, partnerOrders, partnerSession, riderDayMoney, riderGiveBack } from '../../lib/store.js'
@@ -274,6 +275,7 @@ function PartnerRun({ session }) {
         </section>
       )}
 
+      <SabziRatesButton />
       <StockButton />
 
       {error && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{error.message}</p>}

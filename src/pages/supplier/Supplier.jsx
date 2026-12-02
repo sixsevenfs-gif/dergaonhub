@@ -56,8 +56,10 @@ function SupplierLogin({ onDone, denied }) {
 
 const today = dateStr()
 const isToday = (iso) => !!iso && dateStr(new Date(iso)) === today
-const unitWord = (u) => UNIT_WORD[u] ?? 'kg'
 const money = (n) => (n == null ? '—' : rupee(Math.round(n * 100) / 100))
+// The supplier writes the price of the smallest pack (500 g, as the shop sells it); the database keeps it per kg.
+const basePack = (i) => i.packs[0] ?? { size: UNIT_WORD[i.unit] ?? 'kg', qty: 1 }
+const packRate = (i) => (i.rate == null ? null : Math.round(i.rate * basePack(i).qty * 100) / 100)
 
 function SupplierRun({ session }) {
   const { data: items, error, reload } = useData(supplierItems)
@@ -163,8 +165,8 @@ function Rates({ items, onChanged, onToast }) {
                 </span>
               </span>
               <span className="shrink-0 text-right">
-                <span className="block text-xl font-bold leading-tight">{money(i.rate)}</span>
-                <span className="block text-xs text-muted">per {unitWord(i.unit)}</span>
+                <span className="block text-xl font-bold leading-tight">{money(packRate(i))}</span>
+                <span className="block text-xs text-muted">per {basePack(i).size}</span>
               </span>
             </button>
             <div className="grid grid-cols-2 gap-2 border-t border-line p-2.5">
@@ -198,24 +200,26 @@ const shortName = (n) => n.replace(/\s*\(.*\)\s*/, '').trim() || n
 
 // The new rate for one item, with + / − buttons and what each pack costs Jholzo at that rate.
 function RateSheet({ item, onClose, onSaved }) {
-  const [rate, setRate] = useState(item.rate != null ? String(item.rate) : '')
+  const base = basePack(item)
+  const old = packRate(item)
+  const [rate, setRate] = useState(old != null ? String(old) : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const input = useRef(null)
   useEffect(() => { input.current?.focus() }, [])
   const r = Number(rate)
-  const unit = unitWord(item.unit)
+  const unit = base.size
   const bump = (d) => setRate((v) => String(Math.max(0, Math.round(((Number(v) || 0) + d) * 100) / 100)))
-  const change = item.rate > 0 && r > 0 ? (r - item.rate) / item.rate : 0
+  const change = old > 0 && r > 0 ? (r - old) / old : 0
   const save = async () => {
     setError('')
-    if (!(r > 0)) return setError(`Write the rate per ${unit}.`)
-    if (r === item.rate) return onClose()
-    if (Math.abs(change) >= 0.5 && !window.confirm(`${shortName(item.name)}: ${money(item.rate)} → ${money(r)} per ${unit}. Is this right?`)) return
+    if (!(r > 0)) return setError(`Write the rate for ${unit}.`)
+    if (r === old) return onClose()
+    if (Math.abs(change) >= 0.5 && !window.confirm(`${shortName(item.name)}: ${money(old)} → ${money(r)} for ${unit}. Is this right?`)) return
     setBusy(true)
     try {
-      await supplierSetRate(item.name, r)
-      onSaved(`${shortName(item.name)}: ${money(r)} / ${unit} saved`)
+      await supplierSetRate(item.name, r / base.qty)
+      onSaved(`${shortName(item.name)}: ${money(r)} for ${unit} saved`)
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -226,7 +230,7 @@ function RateSheet({ item, onClose, onSaved }) {
       <div className="mx-auto max-h-[94vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-4 pb-[max(env(safe-area-inset-bottom),20px)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <button type="button" onClick={onClose} className="flex h-10 items-center gap-1 text-sm font-semibold text-muted"><ChevronLeft size={18} /> Back</button>
-          <span className="text-xs text-muted">Old rate: <b className="text-ink">{money(item.rate)}</b> / {unit}</span>
+          <span className="text-xs text-muted">Old rate: <b className="text-ink">{money(old)}</b> for {unit}</span>
         </div>
         <div className="mt-1 flex items-center gap-3">
           <img src={item.photo} alt="" className="h-20 w-20 shrink-0 rounded-2xl border border-line object-cover" />
@@ -236,7 +240,7 @@ function RateSheet({ item, onClose, onSaved }) {
           </div>
         </div>
 
-        <label htmlFor="rate" className="mt-4 mb-1 block text-sm font-semibold">New rate for Jholzo (₹ per {unit})</label>
+        <label htmlFor="rate" className="mt-4 mb-1 block text-sm font-semibold">New rate for Jholzo (₹ for {unit})</label>
         <div className="flex items-stretch gap-2">
           <button type="button" aria-label="Less ₹1" onClick={() => bump(-1)} className="flex w-14 shrink-0 items-center justify-center rounded-xl border border-line text-ink active:bg-mint"><Minus size={22} /></button>
           <div className="relative min-w-0 flex-1">
@@ -257,7 +261,7 @@ function RateSheet({ item, onClose, onSaved }) {
             <p className="text-xs font-semibold text-muted">Jholzo pays you</p>
             <ul className="mt-1 space-y-0.5">
               {item.packs.map((k) => (
-                <li key={k.product_id} className="flex justify-between text-[15px]"><span>{k.size}</span><b>{money(r * k.qty)}</b></li>
+                <li key={k.product_id} className="flex justify-between text-[15px]"><span>{k.size}</span><b>{money((r / base.qty) * k.qty)}</b></li>
               ))}
             </ul>
             {Math.abs(change) >= 0.25 && (

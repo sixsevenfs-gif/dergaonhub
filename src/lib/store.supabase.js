@@ -1105,6 +1105,13 @@ export async function supplierAddRequest({ shop, name, size, rate, photo }) {
   notify()
 }
 
+// Riders: what to pay the shop for each sabzi pack today (partner page → Sabzi rates). [] before update 091.
+export async function partnerSabziRates() {
+  const res = await sb.rpc('partner_sabzi_rates')
+  if (res.error) return []
+  return (res.data ?? []).map((i) => ({ ...i, packs: (i.packs ?? []).map((k) => ({ ...k, cost: n2(k.cost) })) }))
+}
+
 // Owner: the log of rate / stock / markup changes, newest first.
 export async function adminSupplierLog(limit = 150) {
   const res = await sb.from('supplier_price_log').select('*').order('at', { ascending: false }).limit(limit)

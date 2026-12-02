@@ -1,6 +1,6 @@
 // Sends a WhatsApp message to the customer automatically (WhatsApp Cloud API by Meta).
-// "Order confirmed" / "Delivered": the database calls it the moment an order is saved / marked delivered
-// (update 036), with no login. "On the way": the rider page calls it when the rider taps, with their login.
+// "Order confirmed" / "Delivered" / "Cancelled": the database calls it the moment an order is saved / delivered /
+// cancelled by Jholzo (updates 036, 092), with no login. Admin → App → WhatsApp chooses which ones go (092). "On the way": the rider page calls it when the rider taps, with their login.
 // It does nothing until the admin turns on "Automatic WhatsApp" in Admin → Settings.
 //
 // Deploy:  npx supabase functions deploy notify-whatsapp --no-verify-jwt --use-api --project-ref <your project ref>
@@ -13,6 +13,7 @@ const TEMPLATES: Record<string, string> = {
   on_the_way: 'rider_on_the_way',
   arriving: 'rider_arriving',
   delivered: 'order_delivered',
+  cancelled: 'order_cancelled',   // update 092
 }
 
 const cors = {
@@ -84,11 +85,14 @@ Deno.serve(async (req) => {
     const staff = auth.user ? (await caller.rpc('is_staff')).data : false
     const allowed = kind === 'placed' ? !auth.user || o.placed_by === auth.user.id || staff
       : kind === 'delivered' ? o.status === 'completed' && (!auth.user || staff)
+      : kind === 'cancelled' ? o.status === 'cancelled' && (!auth.user || staff)
       : staff
     if (!allowed) return json({ error: auth.user ? 'Not allowed.' : 'Please log in again.' }, auth.user ? 403 : 401)
 
     const { data: store } = await db.from('store_settings').select('*').eq('id', 1).single()
     if (!store?.whatsapp_auto) return json({ sent: false, reason: 'off' })
+    // Update 092: only the messages switched on in Admin → App → WhatsApp (before 092 every one).
+    if (Array.isArray(store.wa_kinds) && !store.wa_kinds.includes(kind)) return json({ sent: false, reason: 'off' })
 
     if (kind === 'placed') {
       // Claim the order's one "confirmed" message (update 036) before sending.
@@ -107,10 +111,11 @@ Deno.serve(async (req) => {
     const gotClaim = !claimErr
 
     // "Order placed" goes to whoever ordered (for someone else: the orderer); rider messages to the receiver.
-    const toOrderer = kind === 'placed' && o.ordered_by_phone
+    const toOrderer = (kind === 'placed' || kind === 'cancelled') && o.ordered_by_phone
     const name = String(toOrderer ? o.ordered_by_name : o.customer_name).split(' ')[0] || 'there'
     let params = [name, o.order_number, rupee(o.total)]
     if (kind === 'placed') params = [name, o.order_number, slotWords(o.delivery_date, store), rupee(o.total)]
+    if (kind === 'cancelled') params = [name, o.order_number, String(o.cancel_reason || 'not available').replace(/\s+/g, ' ').trim().slice(0, 120)]
     if (kind === 'delivered') {
       // The bill: items and charges, total, how it was paid, then the order number twice for the report and
       // bill (PDF) links in the text.
