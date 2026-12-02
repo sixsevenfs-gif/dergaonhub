@@ -3,6 +3,7 @@
 // in demo mode (no keys) nothing is sent and the history lives in this tab only.
 import { supabase as sb } from './supabase.js'
 import { compressImage } from './image.js'
+import { isViewerMode, viaApproval } from './approvals.js'
 
 const check = ({ data, error }) => {
   if (error) throw new Error(error.message || 'Something went wrong. Please try again.')
@@ -35,7 +36,8 @@ export async function uploadAppMedia(file, folder, maxSize = 1200, maxKB = 220, 
   const dataUrl = await compressImage(file, maxSize, maxKB)
   const blob = dataUrlBlob(dataUrl)
   onShrunk?.({ from: file.size, to: blob.size })
-  if (!sb) return dataUrl
+  // Demo, or a Viewer (update 094): the photo stays in the page; it is uploaded when the owner approves.
+  if (!sb || isViewerMode()) return dataUrl
   const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`
   check(await sb.storage.from('app-media').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }))
   return sb.storage.from('app-media').getPublicUrl(path).data.publicUrl
@@ -75,7 +77,7 @@ export async function pushCampaigns() {
 }
 
 /** Saves the notification and asks push-notify to send it now. Returns { targeted, sent, failed }. */
-export async function sendPush({ title, body, image = '', link = '', audience = 'all', phones = [] }) {
+async function sendPushNow({ title, body, image = '', link = '', audience = 'all', phones = [] }) {
   const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones }
   if (!row.title || !row.body) throw new Error('Write a title and a message.')
   if (audience === 'phones' && !phones.length) throw new Error('Add at least one 10-digit number.')
@@ -95,7 +97,7 @@ export const MAX_SCHEDULED = 5
  * Saves a notification to be sent at `sendAt` (update 078). The database's own timer sends it then, whether or not
  * this page, the laptop or the phone is on.
  */
-export async function schedulePush({ title, body, image = '', link = '', audience = 'all', phones = [], sendAt }) {
+async function schedulePushNow({ title, body, image = '', link = '', audience = 'all', phones = [], sendAt }) {
   const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones, status: 'scheduled', send_at: new Date(sendAt).toISOString() }
   if (!row.title || !row.body) throw new Error('Write a title and a message.')
   if (audience === 'phones' && !phones.length) throw new Error('Add at least one 10-digit number.')
@@ -201,7 +203,7 @@ export async function listBanners() {
 }
 
 /** Adds a banner (no id) or changes one. */
-export async function saveBanner(b) {
+async function saveBannerNow(b) {
   // Times from the page's date boxes are the owner's local time; the database keeps them with the time zone.
   const at = (v) => {
     if (!v) return null
@@ -225,7 +227,7 @@ export async function saveBanner(b) {
   else check(await sb.from('app_banners').insert(row))
 }
 
-export async function deleteBanner(id) {
+async function deleteBannerNow(id) {
   if (!sb) {
     demo.banners = demo.banners.filter((b) => b.id !== id)
     return
@@ -281,7 +283,7 @@ export function compareVersions(a, b) {
 }
 
 /** Saves part of the update / status settings. */
-export async function saveAppControl(patch) {
+async function saveAppControlNow(patch) {
   const row = {}
   for (const k of CONTROL_FIELDS) if (k in patch) row[k] = typeof patch[k] === 'string' ? patch[k].trim() : patch[k]
   if ('update_version' in row) row.update_version = row.update_version.replace(/^v/i, '')
@@ -393,7 +395,7 @@ export async function comingSoon() {
   return old.data && { ...old.data, launch_for: 'all', before089: true }
 }
 
-export async function saveComingSoon(v) {
+async function saveComingSoonNow(v) {
   const site = String(v.launch_site ?? '').trim() || LAUNCH_DEFAULTS.launch_site
   if (!/^https:\/\//.test(site)) throw new Error('The website link must start with https://')
   const row = {
@@ -462,3 +464,10 @@ export async function notifyMaintenanceVisitors(window, { title, body, link = ''
   if (error) throw new Error(error.message)
   return invokeCampaign(id)
 }
+
+export const saveAppControl = (...args) => viaApproval('saveAppControl', args, () => saveAppControlNow(...args))
+export const saveBanner = (...args) => viaApproval('saveBanner', args, () => saveBannerNow(...args))
+export const deleteBanner = (...args) => viaApproval('deleteBanner', args, () => deleteBannerNow(...args))
+export const sendPush = (...args) => viaApproval('sendPush', args, () => sendPushNow(...args))
+export const schedulePush = (...args) => viaApproval('schedulePush', args, () => schedulePushNow(...args))
+export const saveComingSoon = (...args) => viaApproval('saveComingSoon', args, () => saveComingSoonNow(...args))

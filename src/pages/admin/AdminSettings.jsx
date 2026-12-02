@@ -12,6 +12,7 @@ import { countHouses, savedHouseCount } from '../../lib/houses.js'
 import { fmtTime, rupee } from '../../lib/format.js'
 import { useData } from '../../lib/useData.js'
 import { CONFIG, DEMO_MODE, LEGAL } from '../../config.js'
+import OwnerLoginCard from './OwnerLoginCard.jsx'
 
 // Orders per evening. Private: customers never see it, they only see the day their order comes.
 function EveningLimit() {
@@ -85,7 +86,7 @@ function CostsPerOrder() {
   )
 }
 
-const ROLES = [['rider', 'Rider'], ['executive', 'Executive'], ['collector', 'Price collector'], ['supplier', 'Sabzi supplier']]
+const ROLES = [['rider', 'Rider'], ['executive', 'Executive'], ['collector', 'Price collector'], ['supplier', 'Sabzi supplier'], ['viewer', 'Viewer (see only)']]
 
 // The team: riders log in on /partner, executives on /executive (the order desk, update 032).
 // Each has their own email + password. "Remove access" locks them out at once.
@@ -97,7 +98,7 @@ function Riders() {
 
   // Deactivate: the login stops working everywhere at once (the database checks "active" on every action).
   const toggleActive = (r) => {
-    const place = { executive: 'the dashboard', collector: 'the collect page', supplier: 'the supplier page' }[r.role] ?? 'the rider page'
+    const place = { executive: 'the dashboard', viewer: 'the dashboard', collector: 'the collect page', supplier: 'the supplier page' }[r.role] ?? 'the rider page'
     if (r.active && !window.confirm(`Deactivate ${r.name}? They can't open ${place} until you activate them again.`)) return
     setRiderActive(r.user_id, !r.active).catch((err) => setError(err.message))
   }
@@ -122,7 +123,9 @@ function Riders() {
           payments, Jholzo Money, prices or deleting. <b>Rider</b> opens <b>{window.location.host}/partner</b>: only the orders
           assigned to them. <b>Price collector</b> opens <b>{window.location.host}/collect</b>: photos, MRP and wholesaler prices
           (Wholesale prices in the menu). <b>Sabzi supplier</b> opens <b>{window.location.host}/supplier</b>: only vegetable rates and
-          stock (Sabzi supplier in the menu). <b>Deactivate</b> locks someone out at once; <b>Activate</b> gives the access back.
+          stock (Sabzi supplier in the menu). <b>Viewer</b> opens <b>{window.location.host}/admin</b> and only looks: Home, orders,
+          products, top items, food orders and restaurants, and the App part; no money, Hisaab, buy prices or settings, and the
+          database refuses every change. <b>Deactivate</b> locks someone out at once; <b>Activate</b> gives the access back.
           {!DEMO_MODE && ' First create their login in Supabase → Authentication → Users → Add user (tick Auto confirm), then add the same email here.'}
         </p>
         <Link to="/admin/activity" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-900 underline">
@@ -649,6 +652,7 @@ export default function AdminSettings() {
       <SettingsForm store={store} />
       <EveningLimit />
       <CostsPerOrder />
+      <OwnerLoginCard />
       <Riders />
       {DEMO_MODE && (
         <button type="button" onClick={() => window.confirm('Reset all demo data?') && resetDemo()} className={`${lbtnDanger} w-full`}>

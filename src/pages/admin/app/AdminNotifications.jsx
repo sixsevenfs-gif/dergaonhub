@@ -68,11 +68,13 @@ export default function AdminNotifications() {
     setMsg(null)
     try {
       if (later) {
-        await schedulePush({ title, body, image, link, audience, phones, sendAt: new Date(sendAt) })
-        setMsg({ ok: `Scheduled for ${whenText(new Date(sendAt).toISOString())}. It goes out by itself, even if this page is closed.` })
+        const s = await schedulePush({ title, body, image, link, audience, phones, sendAt: new Date(sendAt) })
+        if (s?.pending) setMsg({ ok: 'Sent to the owner for approval ✓' })
+        else setMsg({ ok: `Scheduled for ${whenText(new Date(sendAt).toISOString())}. It goes out by itself, even if this page is closed.` })
       } else {
         const r = await sendPush({ title, body, image, link, audience, phones })
-        setMsg({ ok: `Sent to ${r.sent ?? 0} phone${r.sent === 1 ? '' : 's'}${r.failed ? ` (${r.failed} could not be reached)` : ''}.` })
+        if (r?.pending) setMsg({ ok: 'Sent to the owner for approval ✓' })
+        else setMsg({ ok: `Sent to ${r.sent ?? 0} phone${r.sent === 1 ? '' : 's'}${r.failed ? ` (${r.failed} could not be reached)` : ''}.` })
       }
       setTitle('')
       setBody('')

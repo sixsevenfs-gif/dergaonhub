@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { pendingChangeCount, setViewerMode } from '../../lib/approvals.js'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, BarChart3, Carrot, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, Package, ScanBarcode,
+  ArrowLeft, BarChart3, Carrot, ClipboardCheck, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, Package, ScanBarcode,
   Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, Users, UtensilsCrossed, WalletMinimal, X,
 } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
@@ -11,8 +12,8 @@ import { foodNewCount } from '../../lib/foodAdmin.js'
 import { supportCounts } from '../../lib/support.js'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
-import { RoleContext, useRole } from '../../lib/role.js'
-import { DEMO_MODE } from '../../config.js'
+import { RoleContext, VIEWER_PAGES, useRole, viewerMayOpen } from '../../lib/role.js'
+import { BOOKS_ON, DEMO_MODE } from '../../config.js'
 import { APP_NAV } from './appNav.js'
 
 // The dashboard has four parts, switched at the top: Grocery (the shop), Food (restaurants), Support (every
@@ -23,7 +24,7 @@ const SECTIONS = [
   ['food', 'Food', UtensilsCrossed, '/admin/food'],
   ['support', 'Support', Headset, '/admin/support'],
   ['app', 'App', Smartphone, '/admin/app'],
-  ['books', 'Hisaab', BookOpen, '/admin/books'],
+  ...(BOOKS_ON ? [['books', 'Hisaab', BookOpen, '/admin/books']] : []),
 ]
 
 const NAV = {
@@ -42,6 +43,7 @@ const NAV = {
     ['/admin/waitlist', 'Waitlist', 'waitlist', ListChecks],
     ['/admin/survey', 'Wholesale prices', null, ScanBarcode],
     ['/admin/sabzi', 'Sabzi supplier', null, Carrot],
+    ['/admin/approvals', 'Approvals', 'approvals', ClipboardCheck],
     ['/admin/delete-orders', 'Delete orders', null, Trash2],
   ],
   food: [
@@ -82,7 +84,7 @@ const BOTTOM = {
 }
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
@@ -98,17 +100,46 @@ export default function AdminArea() {
   const { data: session, error, reload } = useData(adminSession)
   if (session === undefined && !error) return null
   if (!session?.role) return <AdminLogin onDone={reload} />
+  // A Viewer's changes go to the owner for approval (update 094).
+  setViewerMode(session.role === 'viewer')
   return (
+    <>
+      <StillOwner role={session.role} onGone={reload} />
     <RoleContext.Provider value={session.role}>
       <AdminShell email={session.email} role={session.role} />
     </RoleContext.Provider>
+    </>
   )
+}
+
+// One owner login at a time (update 095): when the owner logs in on another phone or laptop, this one stops being
+// the owner; checked every 30 seconds and when the tab comes back, then the login page shows.
+function StillOwner({ role, onGone }) {
+  useEffect(() => {
+    if (role !== 'owner' || DEMO_MODE) return undefined
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return
+      const s = await adminSession().catch(() => null)
+      if (s && s.role !== 'owner') {
+        window.alert('You were logged out: the owner logged in on another phone or laptop.')
+        onGone()
+      }
+    }
+    const t = setInterval(check, 30_000)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [role, onGone])
+  return null
 }
 
 // An owner-only page opened by the executive (old link, typed address).
 export function OwnerOnly({ children }) {
-  const { isOwner } = useRole()
-  if (isOwner) return children
+  const { isOwner, isViewer } = useRole()
+  const { pathname } = useLocation()
+  if (isOwner || (isViewer && viewerMayOpen(pathname))) return children
   return <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-neutral-600">Only the owner can open this page.</p>
 }
 
@@ -130,8 +161,14 @@ function AdminShell({ email, role }) {
     }, 20_000)
     return () => clearInterval(t)
   }, [refreshFood, refreshSupport])
-  const counts = { ...stats, newFood: newFood ?? 0, supportOpen: support?.open ?? 0 }
-  const allowed = ([to]) => role === 'owner' || !OWNER_ONLY.includes(to)
+  const { data: approvals, refresh: refreshApprovals } = useData(() => (role === 'owner' ? pendingChangeCount() : Promise.resolve(0)), [role])
+  useEffect(() => {
+    if (role !== 'owner') return undefined
+    const t = setInterval(() => document.visibilityState === 'visible' && refreshApprovals(), 30_000)
+    return () => clearInterval(t)
+  }, [role, refreshApprovals])
+  const counts = { ...stats, newFood: newFood ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
+  const allowed = ([to]) => role === 'owner' || (role === 'viewer' ? VIEWER_PAGES.includes(to) : !OWNER_ONLY.includes(to))
   const sections = SECTIONS.filter(([key]) => NAV[key].some(allowed))
   const section = sectionOf(pathname)
   const nav = NAV[section].filter(allowed)
@@ -196,9 +233,12 @@ function AdminShell({ email, role }) {
       {/* The App Control Center is wider: its pages show a phone next to the settings (not Settings, the log). */}
       <main className={`mx-auto ${section === 'app' && !['/admin/settings', '/admin/activity'].includes(pathname) ? 'max-w-6xl' : 'max-w-3xl'} px-4 pb-28 pt-4 sm:pb-16`}>
         <BackButton home={SECTIONS.find(([key]) => key === section)[3]} />
-        <Outlet />
+        {role === 'viewer' && !viewerMayOpen(pathname)
+          ? <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-neutral-600">This page is not on this login.</p>
+          : <Outlet />}
       </main>
       <PhoneNav nav={nav} bottomPaths={BOTTOM[section]} stats={counts} email={email} />
+      <Toast />
     </div>
   )
 }
@@ -282,5 +322,29 @@ function PhoneNav({ nav, bottomPaths, stats, email }) {
         </div>
       )}
     </>
+  )
+}
+
+// A short message at the bottom ("Sent to the owner for approval ✓"), from any page (lib/approvals.js).
+function Toast() {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    let t
+    const on = (e) => {
+      setText(e.detail)
+      clearTimeout(t)
+      t = setTimeout(() => setText(''), 3000)
+    }
+    window.addEventListener('jz-toast', on)
+    return () => {
+      window.removeEventListener('jz-toast', on)
+      clearTimeout(t)
+    }
+  }, [])
+  if (!text) return null
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 sm:bottom-8" role="status">
+      <span className="rounded-full bg-neutral-900 px-4 py-2.5 text-sm font-semibold text-white shadow-lg">{text}</span>
+    </div>
   )
 }

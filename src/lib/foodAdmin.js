@@ -3,6 +3,7 @@
 // every step again); in demo mode (no keys) it shows sample data kept in this tab, so the pages can be tried.
 import { supabase as sb } from './supabase.js'
 import { addDays, dateStr } from './format.js'
+import { viaApproval } from './approvals.js'
 
 const check = ({ data, error }) => {
   if (error) throw new Error(error.message || 'Something went wrong. Please try again.')
@@ -292,7 +293,7 @@ export async function foodSettings() {
 
 /* ---------- actions (the database checks who may do them) ---------- */
 
-export async function setFoodStatus(id, status, reason = '') {
+async function setFoodStatusNow(id, status, reason = '') {
   if (!sb) {
     const o = demo.orders.find((x) => x.id === id)
     if (!o) throw new Error('Order not found.')
@@ -308,7 +309,7 @@ export async function setFoodStatus(id, status, reason = '') {
   check(await sb.rpc('desk_food_status', { p_order_id: id, p_status: status, p_reason: reason }))
 }
 
-export async function assignFoodRider(id, riderId) {
+async function assignFoodRiderNow(id, riderId) {
   if (!sb) {
     const o = demo.orders.find((x) => x.id === id)
     if (o) o.rider_id = riderId || null
@@ -456,3 +457,6 @@ export function foodStageText(o) {
   if (o.status === 'picked') return `${rider} picked it up · on the way to the customer`
   return FOOD_STATUS[o.status]?.[0] ?? o.status
 }
+
+export const setFoodStatus = (...args) => viaApproval('setFoodStatus', args, () => setFoodStatusNow(...args))
+export const assignFoodRider = (...args) => viaApproval('assignFoodRider', args, () => assignFoodRiderNow(...args))

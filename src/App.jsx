@@ -41,6 +41,7 @@ import AdminDeal from './pages/admin/AdminDeal.jsx'
 import AdminCarts from './pages/admin/AdminCarts.jsx'
 import AdminSurvey from './pages/admin/AdminSurvey.jsx'
 import AdminSupplier from './pages/admin/AdminSupplier.jsx'
+import AdminApprovals from './pages/admin/AdminApprovals.jsx'
 import FoodHome from './pages/admin/food/FoodHome.jsx'
 import FoodOrders from './pages/admin/food/FoodOrders.jsx'
 import FoodOrderDetail from './pages/admin/food/FoodOrderDetail.jsx'
@@ -71,6 +72,7 @@ import Supplier from './pages/supplier/Supplier.jsx'
 import Partner from './pages/partner/Partner.jsx'
 
 import NotFound from './pages/NotFound.jsx'
+import { BOOKS_ON } from './config.js'
 
 // A shared product link (/product/<id>) opens that product over the home page.
 function ProductLink() {
@@ -140,6 +142,7 @@ export default function App() {
           <Route path="delete-orders" element={<OwnerOnly><AdminDeleteOrders /></OwnerOnly>} />
           <Route path="survey" element={<OwnerOnly><AdminSurvey /></OwnerOnly>} />
           <Route path="sabzi" element={<OwnerOnly><AdminSupplier /></OwnerOnly>} />
+          <Route path="approvals" element={<OwnerOnly><AdminApprovals /></OwnerOnly>} />
           <Route path="food" element={<FoodHome />} />
           <Route path="food/orders" element={<FoodOrders />} />
           <Route path="food/orders/:id" element={<FoodOrderDetail />} />
@@ -161,11 +164,16 @@ export default function App() {
           <Route path="support/:id" element={<SupportTicket />} />
           <Route path="support-replies" element={<SupportReplies />} />
           <Route path="support-report" element={<OwnerOnly><SupportReport /></OwnerOnly>} />
-          <Route path="books" element={<OwnerOnly><BooksHome /></OwnerOnly>} />
-          <Route path="books/day" element={<OwnerOnly><BooksDay /></OwnerOnly>} />
-          <Route path="books/expenses" element={<OwnerOnly><BooksExpenses /></OwnerOnly>} />
-          <Route path="books/balance" element={<OwnerOnly><BooksBalance /></OwnerOnly>} />
-          <Route path="books/people" element={<OwnerOnly><BooksPeople /></OwnerOnly>} />
+          {/* Hisaab (update 090): only while BOOKS_ON (config.js). */}
+          {BOOKS_ON && (
+            <>
+              <Route path="books" element={<OwnerOnly><BooksHome /></OwnerOnly>} />
+              <Route path="books/day" element={<OwnerOnly><BooksDay /></OwnerOnly>} />
+              <Route path="books/expenses" element={<OwnerOnly><BooksExpenses /></OwnerOnly>} />
+              <Route path="books/balance" element={<OwnerOnly><BooksBalance /></OwnerOnly>} />
+              <Route path="books/people" element={<OwnerOnly><BooksPeople /></OwnerOnly>} />
+            </>
+          )}
         </Route>
 
         {/* Old links from the multi-shop version go to the store home. */}

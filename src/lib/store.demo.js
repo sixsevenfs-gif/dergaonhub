@@ -32,7 +32,14 @@ let db = load()
 const notify = () => listeners.forEach((fn) => fn())
 
 // Returns false when the browser could not save (blocked, or full because of photos).
-function commit() {
+function commit(system = false) {
+  // Demo of the Viewer login (?as=viewer, update 094): like the database, nothing is changed. system: the demo's
+  // own housekeeping while reading (old orders expiring), which the database also does by itself.
+  // (No notify here: the pages would read again and loop.)
+  if (!system && demoAs() === 'viewer') {
+    db = load()
+    fail('Only the owner can change this.')
+  }
   let saved = true
   try {
     localStorage.setItem(KEY, JSON.stringify(db))
@@ -612,7 +619,7 @@ function expireOld() {
       }
     }
   }
-  if (changed) commit()
+  if (changed) commit(true)
 }
 
 const itemsOf = (orderId) => db.order_items.filter((i) => i.order_id === orderId)
@@ -1189,12 +1196,41 @@ const demoActive = () => demoAs() === 'owner' || !!demoTeam().find((t) => t.user
 
 export async function adminSession() {
   const as = demoAs()
-  const role = as === 'executive' ? (demoActive() ? 'executive' : '') : as.startsWith('rider') ? '' : 'owner'
+  const role = as === 'executive' ? (demoActive() ? 'executive' : '') : as === 'viewer' ? 'viewer' : as === 'out' || as.startsWith('rider') ? '' : 'owner'
   return { email: 'demo', isAdmin: role === 'owner', role }
 }
 
 export async function adminSignIn() {
   return adminSession()
+}
+
+// Owner login by phone OTP (update 095). Demo: the code is 1234; open /admin?as=out to see the login page.
+const DEMO_OWNER = 'jholzo-demo-owner-phone'
+const demoOwnerPhone = () => { try { return localStorage.getItem(DEMO_OWNER) || '' } catch { return '' } }
+export async function ownerLoginStatus() {
+  const p = demoOwnerPhone()
+  return { otp: !!p, phone_end: p.slice(-4), since: null }
+}
+export async function ownerOtpSend(phone) {
+  const p = demoOwnerPhone()
+  if (p && p !== String(phone).replace(/\D/g, '').slice(-10)) fail("This number is not the owner's.")
+  return { sent: true, timeout: 30 }
+}
+export async function ownerOtpLogin(phone, code) {
+  if (String(code).trim() !== '1234') fail('Wrong OTP. Please check and try again. (Demo: 1234)')
+  try { localStorage.setItem(AS_KEY, 'owner') } catch { /* demo */ }
+  const u = new URL(window.location.href)
+  if (u.searchParams.has('as')) {
+    u.searchParams.delete('as')
+    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash)
+  }
+}
+export async function ownerPhoneOtp() {
+  return { sent: true, timeout: 30 }
+}
+export async function ownerSetPhone(phone, code) {
+  if (String(code).trim() !== '1234') fail('Wrong OTP. Please check and try again. (Demo: 1234)')
+  try { localStorage.setItem(DEMO_OWNER, String(phone).replace(/\D/g, '').slice(-10)) } catch { /* demo */ }
 }
 
 export async function adminSignOut() {}

@@ -51,3 +51,7 @@ export const LEGAL = {
 export const showGroup = (store) => store?.show_powered_by === true
 /** Who runs the shop, for the policy pages and the footer: the group when it is shown, else the brand. */
 export const companyOf = (store) => (showGroup(store) ? LEGAL.COMPANY : LEGAL.BRAND)
+
+// Hisaab (the company's money book: balance, expenses, Day book, update 090). Off: it is not in the Admin at all
+// (the menu and the pages); its data stays in the database. Set to true to bring it back.
+export const BOOKS_ON = false

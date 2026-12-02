@@ -55,11 +55,56 @@ if (sb) sb.auth.onAuthStateChange(() => notify())
 export async function adminSession() {
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
-  if (!user || user.is_anonymous) return { email: '', isAdmin: false, role: '' }
+  if (!user) return { email: '', isAdmin: false, role: '' }
+  // Update 095: the owner may be logged in by phone OTP (that login is anonymous); team logins are email logins.
   const isAdmin = !!check(await sb.rpc('is_admin'))
+  if (user.is_anonymous && !isAdmin) return { email: '', isAdmin: false, role: '' }
   // Before update 032 is_executive() doesn't exist: nobody is an executive yet.
   const isExecutive = !isAdmin && !!(await sb.rpc('is_executive')).data
-  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : '' }
+  // Update 094: a Viewer sees the dashboard and changes nothing (before 094 is_viewer() doesn't exist: nobody is).
+  const isViewer = !isAdmin && !isExecutive && (await sb.rpc('is_viewer')).data === true
+  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : isViewer ? 'viewer' : '' }
+}
+
+/* ---------- owner login by phone OTP (update 095) ---------- */
+
+// Admin → Settings: { otp, phone_end, since }; null before update 095.
+export async function ownerLoginStatus() {
+  const { data, error } = await sb.rpc('owner_login_status')
+  return error ? null : data
+}
+
+async function ownerOtp(phone) {
+  const res = await otpCall({ action: 'send', phone: cleanPhone(phone) })
+  if (res?.skip) fail('OTP SMS is switched off right now (it switches itself off when the SMS service fails). Turn it on in Settings, or log in with email.')
+  if (!res?.sent) fail(res?.error || 'Could not send the OTP. Please try again.')
+  return res
+}
+
+/** Login page: send the OTP, only to the owner's number. */
+export async function ownerOtpSend(phone) {
+  await session()
+  const ok = await sb.rpc('owner_phone_ok', { p_phone: cleanPhone(phone) })
+  if (ok.error) fail(/owner_phone_ok|schema cache|does not exist/i.test(ok.error.message) ? 'Run update 095 first.' : ok.error.message)
+  if (ok.data !== true) fail('This number is not the owner\'s.')
+  return ownerOtp(phone)
+}
+
+/** Login page: check the OTP; this login becomes the owner, every other owner login stops. */
+export async function ownerOtpLogin(phone, code) {
+  await verifyOtp(phone, code)
+  check(await sb.rpc('owner_otp_login', { p_phone: cleanPhone(phone) }))
+  notify()
+}
+
+/** Settings: send the OTP to the number the owner wants to log in with. */
+export const ownerPhoneOtp = (phone) => ownerOtp(phone)
+
+/** Settings: verify it and switch the owner's login to this number (this login stays in). */
+export async function ownerSetPhone(phone, code) {
+  await verifyOtp(phone, code)
+  check(await sb.rpc('owner_set_phone', { p_phone: cleanPhone(phone) }))
+  notify()
 }
 
 export async function adminSignIn(email, password) {
@@ -68,7 +113,7 @@ export async function adminSignIn(email, password) {
   if (!s.role) {
     await sb.auth.signOut()
     ready = null
-    fail('This login is not on the Jholzo team.')
+    fail('This login is not on the Jholzo team. Owner? Log in with your phone number and OTP.')
   }
   return s
 }
@@ -994,7 +1039,7 @@ export async function saveMyCart(items) {
 export async function collectSession() {
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
-  if (!user || user.is_anonymous) return { email: '', role: '' }
+  if (!user) return { email: '', role: '' }
   const [isAdmin, isCollector] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_collector').then((r) => r.data === true)])
   return { email: user.email, userId: user.id, role: isAdmin ? 'admin' : isCollector ? 'collector' : '' }
 }
@@ -1050,7 +1095,7 @@ export async function deleteSurveyItem(id) {
 export async function supplierSession() {
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
-  if (!user || user.is_anonymous) return { email: '', role: '' }
+  if (!user) return { email: '', role: '' }
   const [isAdmin, isSupplier] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_supplier').then((r) => r.data === true)])
   return { email: user.email, userId: user.id, role: isAdmin ? 'admin' : isSupplier ? 'supplier' : '' }
 }
@@ -1177,7 +1222,7 @@ export async function adminSupplierManage(productId, on) {
 export async function partnerSession() {
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
-  if (!user || user.is_anonymous) return { email: '', role: '' }
+  if (!user) return { email: '', role: '' }
   const [isAdmin, isRider] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_rider').then(check)])
   const role = isAdmin ? 'admin' : isRider ? 'rider' : ''
   partnerAppUser(role ? user.id : '') // Jholzo Partner app: its order alerts must belong to this login

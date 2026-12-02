@@ -16,6 +16,8 @@
 // App Review (iPhone app): Apple's reviewers can't get an SMS on an Indian number. While the secrets
 //   REVIEW_PHONE and REVIEW_OTP are set, that one number logs in with that code and no SMS is sent.
 //   Set them only while the app is in review:  npx supabase secrets unset REVIEW_PHONE REVIEW_OTP
+// Owner login (update 095): each successful check also writes the time (verified_at), so Admin can tell a fresh OTP.
+//   The review number must never be the owner's number.
 import { createClient } from 'npm:@supabase/supabase-js@2.75.0'
 
 const API = 'https://cpaas.messagecentral.com'
@@ -189,14 +191,14 @@ Deno.serve(async (req) => {
       if (!last) return json({ error: 'The OTP has expired. Please send a new one.' }, 400)
       if (last.verification_id === 'review' && isReview(phone)) {
         if (!reviewCodeOk(code)) return json({ verified: false, error: 'Wrong OTP. Please check and try again.' }, 400)
-        await db.from('verified_phones').upsert({ user_id: userId, phone })
+        await db.from('verified_phones').upsert({ user_id: userId, phone, verified_at: new Date().toISOString() })
         return json({ verified: true })
       }
       if (useMsg91()) {
         const body = await msg91('widget/verifyOtp', { reqId: last.verification_id, otp: String(code) })
         const accessToken = body?.['access-token'] ?? body?.message
         if (body?.type === 'success' && accessToken && await msg91TokenOk(String(accessToken))) {
-          await db.from('verified_phones').upsert({ user_id: userId, phone })
+          await db.from('verified_phones').upsert({ user_id: userId, phone, verified_at: new Date().toISOString() })
           return json({ verified: true })
         }
         const why = String(body?.message ?? '')
@@ -212,7 +214,7 @@ Deno.serve(async (req) => {
       const status = body?.data?.verificationStatus
       const rc = Number(body?.responseCode ?? body?.data?.responseCode)
       if (status === 'VERIFICATION_COMPLETED' || rc === 703) {
-        await db.from('verified_phones').upsert({ user_id: userId, phone })
+        await db.from('verified_phones').upsert({ user_id: userId, phone, verified_at: new Date().toISOString() })
         return json({ verified: true })
       }
       const error = rc === 702 ? 'Wrong OTP. Please check and try again.' : rc === 705 ? 'The OTP has expired. Please send a new one.' : 'Could not verify the OTP. Please try again.'
