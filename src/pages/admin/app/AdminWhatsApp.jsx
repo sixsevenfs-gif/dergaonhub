@@ -113,7 +113,9 @@ function Broadcast() {
   }
   const fieldNames = preset.key === 'custom' ? Array.from({ length: extra }, (_, i) => [`{{${i + (nameParam ? 2 : 1)}}}`, '']) : preset.fields
   const params = fieldNames.map((_, i) => (values[i] ?? '').trim())
-  const ready = /^[a-z0-9_]+$/.test(template) && params.every(Boolean)
+  // App launch and ₹1 deal templates have an Image header: WhatsApp refuses them without a photo.
+  const needsPhoto = preset.photo && !photo
+  const ready = /^[a-z0-9_]+$/.test(template) && params.every(Boolean) && !needsPhoto
 
   // The count changes with the choice; look it up again (a short pause so typing days doesn't ask every key).
   useEffect(() => {
@@ -147,7 +149,7 @@ function Broadcast() {
     try {
       const r = await waTest({ ...body(), phone: testPhone })
       if (r.sent) setMsg(r.demo ? 'Demo: nothing is really sent.' : `Test sent to ${testPhone}. Check your WhatsApp.`)
-      else setErr(`WhatsApp said: ${r.error}`)
+      else setErr(/expected IMAGE/i.test(r.error) ? 'This template has a photo on top: tap "Add photo" first, then send again.' : /not exist|does not exist in/i.test(r.error) ? `WhatsApp said: ${r.error}. Check the template is Active in WhatsApp Manager and the name and language match.` : `WhatsApp said: ${r.error}`)
     } catch (e) {
       setErr(e.message)
     }
@@ -265,7 +267,8 @@ function Broadcast() {
           <Megaphone size={16} /> {busy === 'send' ? 'Sending…' : `Send to ${count ?? 0}`}
         </button>
       </div>
-      {!ready && <p className="mt-2 text-xs text-neutral-500">Write the template name and fill every value to send.</p>}
+      {needsPhoto ? <p className="mt-2 text-xs font-semibold text-orange-700">Add the photo first: this template has a photo on top, and WhatsApp won't send it without one.</p>
+        : !ready && <p className="mt-2 text-xs text-neutral-500">Write the template name and fill every value to send.</p>}
       {progress && (
         <div className="mt-3">
           <div className="h-2 overflow-hidden rounded-full bg-neutral-200"><div className="h-full rounded-full bg-green-600 transition-all" style={{ width: `${((progress.sent + progress.failed) / Math.max(progress.total, 1)) * 100}%` }} /></div>
