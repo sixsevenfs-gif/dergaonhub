@@ -72,7 +72,7 @@ import Supplier from './pages/supplier/Supplier.jsx'
 import Partner from './pages/partner/Partner.jsx'
 
 import NotFound from './pages/NotFound.jsx'
-import { BOOKS_ON } from './config.js'
+import { BOOKS_ON, WEB_SHOP_ON } from './config.js'
 
 // A shared product link (/product/<id>) opens that product over the home page.
 function ProductLink() {
@@ -81,8 +81,13 @@ function ProductLink() {
 
 // jholzo.com/ opened or reloaded is the "Download Jholzo" page (posters' QR code); inside the shop "/" is the shop.
 function HomeOrLanding() {
-  return useShowLanding() ? <Landing /> : <Home />
+  const landing = useShowLanding()
+  if (!WEB_SHOP_ON) return <Landing />
+  return landing ? <Landing /> : <Home />
 }
+
+// Shop pages while website shopping is off (WEB_SHOP_ON, config.js): the download page instead.
+const shop = (page) => (WEB_SHOP_ON ? page : <Landing />)
 
 // jholzo.com/shop (and jholzo.pages.dev/shop): straight to the shop, never the download page.
 function ShopLink() {
@@ -101,19 +106,19 @@ export default function App() {
       <LaunchCountdown />
       <Routes>
         <Route path="/" element={<HomeOrLanding />} />
-        <Route path="/product/:id" element={<ProductLink />} />
-        <Route path="/cart" element={<RequireLogin><Cart /></RequireLogin>} />
-        <Route path="/checkout" element={<RequireLogin><Checkout /></RequireLogin>} />
-        <Route path="/order/:orderNumber" element={<RequireLogin><OrderPlaced /></RequireLogin>} />
+        <Route path="/product/:id" element={shop(<ProductLink />)} />
+        <Route path="/cart" element={shop(<RequireLogin><Cart /></RequireLogin>)} />
+        <Route path="/checkout" element={shop(<RequireLogin><Checkout /></RequireLogin>)} />
+        <Route path="/order/:orderNumber" element={shop(<RequireLogin><OrderPlaced /></RequireLogin>)} />
         <Route path="/bill/:orderNumber" element={<Bill />} />
         <Route path="/track" element={<RequireLogin><Track /></RequireLogin>} />
         <Route path="/track/:orderNumber" element={<RequireLogin><Track /></RequireLogin>} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/account" element={<RequireLogin><Account /></RequireLogin>} />
-        <Route path="/wallet" element={<RequireLogin><Wallet /></RequireLogin>} />
+        <Route path="/login" element={shop(<Login />)} />
+        <Route path="/account" element={shop(<RequireLogin><Account /></RequireLogin>)} />
+        <Route path="/wallet" element={shop(<RequireLogin><Wallet /></RequireLogin>)} />
         <Route path="/report/:orderNumber" element={<RequireLogin><Report /></RequireLogin>} />
         <Route path="/policy/:slug" element={<Policy />} />
-        <Route path="/lucky-draw" element={<LuckyDraw />} />
+        <Route path="/lucky-draw" element={shop(<LuckyDraw />)} />
 
         <Route path="/partner" element={<Partner />} />
         <Route path="/collect" element={<Collect />} />
@@ -178,7 +183,7 @@ export default function App() {
 
         {/* Old links from the multi-shop version go to the store home. */}
         <Route path="/s/*" element={<Navigate to="/" replace />} />
-        <Route path="/shop/*" element={<ShopLink />} />
+        <Route path="/shop/*" element={shop(<ShopLink />)} />
         <Route path="/directory/*" element={<Navigate to="/" replace />} />
 
         <Route path="*" element={<NotFound />} />
