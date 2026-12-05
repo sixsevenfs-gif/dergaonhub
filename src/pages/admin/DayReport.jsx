@@ -4,6 +4,7 @@ import { ChevronRight, Download } from 'lucide-react'
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { lbtnOutline, lcard, lfieldBase } from '../../components/ui.js'
 import { adminSales, salesReport } from '../../lib/store.js'
+import { foodSales } from '../../lib/foodAdmin.js'
 import { useData } from '../../lib/useData.js'
 import { addDays, dateStr, dayLabel, fmtClock, rupee } from '../../lib/format.js'
 import { downloadCSV, reportCSV } from '../../lib/report.js'
@@ -96,9 +97,50 @@ export function SalesBars({ from, to, byDay }) {
   )
 }
 
+const num = (v) => Number(v) || 0
+
+// Food's numbers (admin_food_sales) in the shape of the grocery ones (adminSales). spent = what the restaurants get.
+function foodAsSales(f) {
+  if (!f) return null
+  const sales = num(f.sales)
+  const delivered = num(f.delivered)
+  return {
+    sales, delivered, orders: num(f.orders), customers: num(f.customers), cash: num(f.cash), upi: num(f.upi),
+    cancelled: num(f.cancelled), pending: num(f.open), itemsSold: (f.top_dishes ?? []).reduce((s, t) => s + num(t.qty), 0),
+    deliveryFees: num(f.delivery_fees), packaging: num(f.packing), spent: num(f.menu_total), avgOrder: delivered ? Math.round(sales / delivered) : 0,
+    byDay: (f.by_day ?? []).map((d) => ({ date: d.day ?? d.date, sales: num(d.sales), delivered: num(d.delivered) })),
+    topItems: (f.top_dishes ?? []).map((t) => ({ name: t.name, quantity: num(t.qty), amount: num(t.sales) })),
+  }
+}
+
+/** The numbers for one part: 'grocery', 'food', or 'both' added together. Null while loading. */
+function salesFor(view, g, f) {
+  const fd = foodAsSales(f)
+  if (view === 'grocery') return g ?? null
+  if (view === 'food') return f === undefined ? null : fd ?? foodAsSales({})
+  if (!g || f === undefined) return null
+  if (!fd) return g
+  const byDay = {}
+  for (const d of [...(g.byDay ?? []), ...fd.byDay]) {
+    const row = (byDay[d.date] ??= { date: d.date, sales: 0, delivered: 0 })
+    row.sales += num(d.sales)
+    row.delivered += num(d.delivered)
+  }
+  const add = (k) => num(g[k]) + num(fd[k])
+  const sales = add('sales')
+  const delivered = add('delivered')
+  return {
+    ...g, sales, delivered, orders: add('orders'), customers: add('customers'), cash: add('cash'), upi: add('upi'),
+    cancelled: add('cancelled'), pending: add('pending'), itemsSold: add('itemsSold'), deliveryFees: add('deliveryFees'),
+    packaging: add('packaging'), spent: add('spent'), avgOrder: delivered ? Math.round(sales / delivered) : 0,
+    byDay: Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date)),
+    topItems: [...(g.topItems ?? []), ...fd.topItems].sort((a, b) => num(b.amount) - num(a.amount)),
+  }
+}
+
 // Sales on the admin home: since launch at the top, then any day or dates. Delivered orders only, so
-// cancelled and test orders never count.
-export default function DayReport() {
+// cancelled and test orders never count. view: 'grocery', 'food' or 'both' (the switch on the home page).
+export default function DayReport({ view = 'grocery' }) {
   const today = dateStr()
   const presets = [
     ['today', 'Today', today, today],
@@ -111,10 +153,15 @@ export default function DayReport() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { isOwner } = useRole()
-  const { data: life } = useData(() => adminSales(LAUNCH_DAY, today), [today])
-  const { data: s } = useData(() => adminSales(range.from, range.to), [range.from, range.to])
+  const { data: gLife } = useData(() => adminSales(LAUNCH_DAY, today), [today])
+  const { data: gRange } = useData(() => adminSales(range.from, range.to), [range.from, range.to])
+  const { data: fLife } = useData(() => foodSales(LAUNCH_DAY, today).catch(() => null), [today])
+  const { data: fRange } = useData(() => foodSales(range.from, range.to).catch(() => null), [range.from, range.to])
+  const life = salesFor(view, gLife, fLife)
+  const s = salesFor(view, gRange, fRange)
+  const grocery = view === 'grocery'
   const days = daysIn(range.from, range.to)
-  const { data: list } = useData(() => (days <= LIST_DAYS ? salesReport(range.from, range.to) : Promise.resolve(null)), [range.from, range.to])
+  const { data: list } = useData(() => (days <= LIST_DAYS && view !== 'food' ? salesReport(range.from, range.to) : Promise.resolve(null)), [range.from, range.to, view])
 
   const pick = (key, from, to) => setRange({ key, from, to })
   const setDates = (from, to) => {
@@ -148,7 +195,7 @@ export default function DayReport() {
       {life && (
         <button type="button" onClick={() => pick('launch', LAUNCH_DAY, today)}
           className="block w-full rounded-2xl bg-neutral-900 p-4 text-left text-white">
-          <span className="block text-sm text-neutral-300">Total sales since launch · {longDate(LAUNCH_DAY)}</span>
+          <span className="block text-sm text-neutral-300">{{ grocery: 'Grocery sales', food: 'Food sales', both: 'Total sales (grocery + food)' }[view]} since launch · {longDate(LAUNCH_DAY)}</span>
           <span className="mt-1 block text-3xl font-black">{rupee(life.sales)}</span>
           <span className="mt-1 block text-sm text-neutral-300">
             {life.delivered} order{life.delivered === 1 ? '' : 's'} delivered · {life.customers} customer{life.customers === 1 ? '' : 's'} · avg {rupee(life.avgOrder)} per order
@@ -158,7 +205,7 @@ export default function DayReport() {
 
       <div className="space-y-2">
         <div>
-          <h2 className="text-lg font-bold">Sales · {title}</h2>
+          <h2 className="text-lg font-bold">{{ grocery: 'Grocery sales', food: 'Food sales', both: 'Sales (grocery + food)' }[view]} · {title}</h2>
           <p className="text-sm text-neutral-500">Only delivered orders count. Cancelled and test orders are never added.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">{presets.map(chip)}</div>
@@ -182,10 +229,11 @@ export default function DayReport() {
             <Tile label="Orders" value={`${s.delivered} / ${s.orders}`} sub="delivered / all" />
             <Tile label="Average order" value={s.delivered ? rupee(s.avgOrder) : '—'} sub={`${s.customers} customer${s.customers === 1 ? '' : 's'}`} />
             <Tile label="Cash · UPI" value={`${rupee(s.cash)} · ${rupee(s.upi)}`} />
-            <Tile label="Items sold" value={s.itemsSold} />
+            <Tile label={view === 'food' ? 'Dishes sold (top 10)' : 'Items sold'} value={s.itemsSold} />
             <Tile label="Cancelled (not counted)" value={s.cancelled} sub={s.pending ? `${s.pending} not delivered yet` : undefined} />
             <Tile label="Delivery + packaging" value={rupee(s.deliveryFees + s.packaging)} sub="included in sales" />
-            {isOwner && <Tile label="Spent at shops" value={rupee(s.spent)} sub={<Link to="/admin/summary" className="underline">enter in Daily summary</Link>} />}
+            {isOwner && <Tile label={{ grocery: 'Spent at shops', food: 'Paid to restaurants', both: 'Spent (shops + restaurants)' }[view]} value={rupee(s.spent)}
+              sub={grocery ? <Link to="/admin/summary" className="underline">enter in Daily summary</Link> : view === 'food' ? 'their menu price' : undefined} />}
             {isOwner && <Tile label={profit >= 0 ? 'Profit' : 'Loss'} value={rupee(profit)} sub="received − spent" />}
           </div>
 
@@ -207,7 +255,7 @@ export default function DayReport() {
 
           {list && (
             <div className={`${lcard} p-4`}>
-              <h3 className="font-bold">Orders ({list.orders.length})</h3>
+              <h3 className="font-bold">{grocery ? 'Orders' : 'Grocery orders'} ({list.orders.length})</h3>
               <div className="mt-2 divide-y divide-neutral-100">
                 {list.orders.map((o) => (
                   <Link key={o.id} to={`/admin/orders/${o.id}`} className="flex items-center gap-2 py-2 text-sm">
@@ -226,14 +274,14 @@ export default function DayReport() {
         </>
       )}
 
-      <div className={`${lcard} p-4`}>
-        <h3 className="font-bold">Download sheet · {title}</h3>
+      {view !== 'food' && <div className={`${lcard} p-4`}>
+        <h3 className="font-bold">Download {grocery ? 'sheet' : 'grocery sheet'} · {title}</h3>
         <p className="text-sm text-neutral-500">Opens in Excel or Google Sheets: day by day totals, every order with items, and what sold.</p>
         <button type="button" disabled={busy} onClick={download} className={`${lbtnOutline} mt-3 px-3 text-sm`}>
           <Download size={16} /> {busy ? 'Making…' : 'Download'}
         </button>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-      </div>
+      </div>}
     </section>
   )
 }

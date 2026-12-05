@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { foodSales } from '../../lib/foodAdmin.js'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import StatusBadge from '../../components/StatusBadge.jsx'
@@ -12,7 +13,7 @@ import { RainSwitch } from './app/AppStatusExtras.jsx'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { useRole } from '../../lib/role.js'
-import { fmtClock, itemsText, rupee, timeAgo } from '../../lib/format.js'
+import { dateStr, fmtClock, itemsText, rupee, timeAgo } from '../../lib/format.js'
 
 function Stat({ label, value, to, hot }) {
   return (
@@ -23,7 +24,21 @@ function Stat({ label, value, to, hot }) {
   )
 }
 
+// Grocery, Food or both added together: the numbers on the home page (remembered on this computer).
+const VIEW_KEY = 'jholzo-admin-home-view'
+const VIEWS = [['grocery', 'Grocery'], ['food', 'Food'], ['both', 'Both']]
+const readView = () => {
+  try { return localStorage.getItem(VIEW_KEY) || 'both' } catch { return 'both' }
+}
+
 export default function AdminHome() {
+  const [view, setViewState] = useState(readView)
+  const setView = (v) => {
+    setViewState(v)
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* only a convenience */ }
+  }
+  const today = dateStr()
+  const { data: food, refresh: refreshFood } = useData(() => foodSales(today, today).catch(() => null), [today])
   const { data: stats, refresh: refreshStats } = useData(adminStats)
   const { data: complaints = [], refresh: refreshComplaints } = useData(() => adminListComplaints({ status: 'open' }))
   const { data: allOrders = [], refresh: refreshOrders } = useData(() => adminListOrders())
@@ -32,6 +47,7 @@ export default function AdminHome() {
     refreshStats()
     refreshComplaints()
     refreshOrders()
+    refreshFood()
   }, { fullEvery: 60_000 })
   const { data: store } = useData(getStore)
   const { isOwner } = useRole()
@@ -72,11 +88,30 @@ export default function AdminHome() {
         </Link>
       )}
 
+      <div className="flex rounded-2xl bg-neutral-200/70 p-1" role="tablist" aria-label="Show numbers for">
+        {VIEWS.map(([k, l]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
+            className={`h-10 flex-1 rounded-xl text-sm font-bold transition ${view === k ? (k === 'food' ? 'bg-red-600 text-white shadow' : 'bg-neutral-900 text-white shadow') : 'text-neutral-600'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="New orders" value={stats.newOrders} to="/admin/orders" hot={stats.newOrders > 0} />
-        <Stat label="Today's deliveries" value={stats.todayOrders} to="/admin/delivery" />
-        <Stat label="Today's value" value={rupee(stats.todayValue)} to="/admin/summary" />
-        <Stat label="Open complaints" value={stats.openComplaints} to="/admin/complaints" hot={stats.openComplaints > 0} />
+        {(() => {
+          // Food today: waiting (new, preparing, on the way), delivered, sales of delivered orders.
+          const f = { open: Number(food?.open) || 0, delivered: Number(food?.delivered) || 0, sales: Number(food?.sales) || 0 }
+          const pick = (g, fd) => (view === 'grocery' ? g : view === 'food' ? fd : g + fd)
+          const newCount = pick(stats.newOrders, f.open)
+          return (
+            <>
+              <Stat label={view === 'food' ? 'Food orders waiting' : 'New orders'} value={newCount} to={view === 'food' ? '/admin/food/orders' : '/admin/orders'} hot={newCount > 0} />
+              <Stat label={view === 'food' ? 'Delivered today' : "Today's deliveries"} value={pick(stats.todayOrders, f.delivered)} to={view === 'food' ? '/admin/food/orders' : '/admin/delivery'} />
+              <Stat label="Today's value" value={rupee(pick(Number(stats.todayValue) || 0, f.sales))} to={view === 'food' ? '/admin/food' : '/admin/summary'} />
+              <Stat label="Open complaints" value={stats.openComplaints} to="/admin/complaints" hot={stats.openComplaints > 0} />
+            </>
+          )
+        })()}
       </div>
 
       {toCheck.length > 0 && (
@@ -104,6 +139,12 @@ export default function AdminHome() {
       {/* Paid by UPI, then cancelled or made cheaper (update 072). The owner only. */}
       {isOwner && <RefundsCard />}
 
+      {view === 'food' ? (
+        <Link to="/admin/food/orders" className={`${lcard} flex items-center gap-3 p-4`}>
+          <span className="flex-1 font-bold">Food orders today: {Number(food?.orders) || 0} <span className="font-normal text-neutral-500">· {Number(food?.open) || 0} waiting</span></span>
+          <ChevronRight size={18} className="text-neutral-400" />
+        </Link>
+      ) : (
       <section>
         <h2 className="text-lg font-bold">New orders: call once before packing, then On the way</h2>
         <div className="mt-2 space-y-2">
@@ -117,11 +158,18 @@ export default function AdminHome() {
               <ChevronRight size={18} className="text-neutral-400" />
             </Link>
           ))}
-          {!newOrders.length && <p className={`${lcard} p-4 text-neutral-500`}>No new orders.</p>}
+          {!newOrders.length && <p className={`${lcard} p-4 text-neutral-500`}>No new grocery orders.</p>}
+          {view === 'both' && Number(food?.open) > 0 && (
+            <Link to="/admin/food/orders" className={`${lcard} flex items-center gap-3 border-red-200 p-4`}>
+              <span className="flex-1 font-bold text-red-700">Food orders waiting: {Number(food.open)}</span>
+              <ChevronRight size={18} className="text-neutral-400" />
+            </Link>
+          )}
         </div>
       </section>
+      )}
 
-      <DayReport />
+      <DayReport view={view} />
 
       {complaints.length > 0 && (
         <section>
