@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, KeyRound, Phone, PhoneOff, Undo2 } from 'lucide-react'
 import { cancelConfirm, cancelStart, issueState, logCall, noAnswer, notReachable } from '../../lib/riderIssues.js'
 
@@ -7,8 +7,10 @@ const REASONS = ['Changed mind', 'Ordered by mistake', 'Took too long', 'Wrong i
 // Update 103, on every open order (grocery and food): "Customer not answering" (10-minute wait, 3 calls, then the order
 // can go back) and "Customer wants to cancel" (a code goes only to the customer; the order is cancelled with it).
 // The database checks the rules and keeps a report that can't be changed.
-export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand' }) {
+// start: { mode, at } from the food card's "Customer said no" / "Not answering" (update 106) opens the box there.
+export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand', start = null }) {
   const id = order.id
+  const box = useRef(null)
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('')
   const [st, setSt] = useState(null)
@@ -24,6 +26,12 @@ export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand'
     if (s?.no_answer_at && !mode) setMode('noanswer')
     if (s?.code_waiting && !mode) setMode('cancel')
   }
+  useEffect(() => {
+    if (!start?.mode) return
+    setOpen(true)
+    setMode(start.mode)
+    setTimeout(() => box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+  }, [start?.at, start?.mode])
   useEffect(() => {
     if (open) load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,7 +68,7 @@ export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand'
   }
 
   return (
-    <div className={`mt-3 rounded-2xl border ${ring} bg-amber-50/60`}>
+    <div ref={box} className={`mt-3 rounded-2xl border ${ring} bg-amber-50/60`}>
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-amber-900">
         <AlertTriangle size={16} /> <span className="flex-1">Problem with this order?</span>
         <ChevronDown size={16} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -82,7 +90,7 @@ export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand'
             <div className="space-y-2 text-sm">
               {!st?.no_answer_at ? (
                 <>
-                  <p className="text-xs text-amber-900">At the door and the customer doesn't pick up? Tap below: they get a notification, the owner is told, and a 10-minute wait starts.</p>
+                  <p className="text-xs text-amber-900">Customer doesn't pick up (at the door, or on the call before the restaurant has the order)? Tap below: they get a notification, the owner is told, and a 10-minute wait starts.</p>
                   <button type="button" disabled={busy} onClick={() => run(() => noAnswer(kind, id))} className="h-11 w-full rounded-xl bg-amber-600 text-sm font-bold text-white">
                     {busy ? 'Please wait…' : 'Customer not answering'}
                   </button>
@@ -103,7 +111,7 @@ export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand'
                   ) : (
                     <p className="text-xs text-amber-900">"Take it back" opens after the 10 minutes and 3 calls from this page. Keep calling.</p>
                   )}
-                  {st.can_take_back && (
+                  {st.can_take_back && !(kind === 'food' && order.status === 'placed') && (
                     <p className="text-[11px] text-muted">Stay at the customer's address with location on: taking it back works only within 1 km of their pin.</p>
                   )}
                 </>

@@ -8,11 +8,15 @@ import { supabase as sb } from '../../../lib/supabase.js'
 import { SupportHeader } from './SupportBits.jsx'
 
 const LABEL = {
-  call: ['📞', 'Called the customer'], at_door: ['🚪', 'At the door'], whatsapp: ['💬', 'WhatsApp to the customer'],
+  call: ['📞', 'Called the customer'], confirm_call: ['📞', 'Called the customer to confirm'],
+  customer_ok: ['👍', 'Customer said yes · order given to the restaurant'], customer_skip: ['⚠️', 'Customer not reached on 2 calls · order given anyway'],
+  at_door: ['🚪', 'At the door'], whatsapp: ['💬', 'WhatsApp to the customer'],
   no_answer: ['📵', 'Customer not answering · 10-min wait started'], cancel_code_sent: ['🔐', 'Cancel code sent to the customer'],
   cancelled_by_customer: ['❌', 'Cancelled by the customer (code confirmed)'], not_reachable: ['🚫', 'Customer not reachable · taken back'],
   rescue_started: ['🔥', 'Food Rescue started (15 min)'], rescue_taken: ['✅', 'Food Rescue taken'], rescue_expired: ['⌛', 'Food Rescue ended · rider may keep the food'],
 }
+// Every food order now has a confirm call and a yes (update 106): those alone are not an issue.
+const ROUTINE = new Set(['call', 'confirm_call', 'customer_ok'])
 const BAD = new Set(['no_answer', 'cancelled_by_customer', 'not_reachable', 'rescue_expired'])
 
 async function report(days) {
@@ -30,7 +34,7 @@ export default function RiderIssues() {
   const { data: list, refresh } = useData(() => report(days), [days])
   useAutoRefresh(refresh, 30_000)
   if (list === null) return <p className={`${lcard} p-4 text-sm`}>Run update 103 in the Supabase SQL Editor first.</p>
-  const shown = (list ?? []).filter((g) => !only || g.events.some((e) => e.event !== 'call'))
+  const shown = (list ?? []).filter((g) => !only || g.events.some((e) => !ROUTINE.has(e.event)))
   return (
     <div className="space-y-4">
       <SupportHeader title="Rider issues" text="Calls, customers not answering, cancels with the customer's code and Food Rescue, written by the system with the time, the rider and the phone's location. These lines can't be changed." />

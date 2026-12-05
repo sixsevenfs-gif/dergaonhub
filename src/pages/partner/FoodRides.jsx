@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
-  BellRing, Check, ChevronDown, Clock, Copy, MapPin, MessageCircle, Navigation, Phone, QrCode, Store, Trophy, UtensilsCrossed,
+  BellRing, Check, ChevronDown, Clock, Copy, MapPin, MessageCircle, Navigation, Phone, PhoneCall, QrCode, Store, Trophy, User, UtensilsCrossed,
 } from 'lucide-react'
 import { card } from '../../components/ui.js'
 import { useData } from '../../lib/useData.js'
@@ -11,10 +11,12 @@ import UpiQr from './UpiQr.jsx'
 import IssueBox from './IssueBox.jsx'
 import ConfirmDelivery from './ConfirmDelivery.jsx'
 import RescuePanel from './RescuePanel.jsx'
-import { logCall } from '../../lib/riderIssues.js'
+import { customerAnswer, customerChecks, logCall, logConfirmCall } from '../../lib/riderIssues.js'
 
 // Jholzo Food on the rider page (update 073). A new food order rings every rider (the Partner app rings like a
 // call); the first rider to take it does four things:
+//   0. calls the customer to confirm the order and taps "Customer said yes" (update 106; a "no" cancels it with the
+//      customer's code before any food is made),
 //   1. calls the restaurant and taps "Restaurant has the order",
 //   2. leaves at the time shown, pays the restaurant there when it is paid at pickup, taps "Picked up",
 //   3. delivers, collects the money, taps "Delivered".
@@ -41,7 +43,15 @@ const PAID_WORD = { daily: 'every day', weekly: 'every week' }
 // phone (same account) shows here within seconds. onCounts: new and own trips, for the Food tab's badge.
 // standalone: the Food tab, which shows a line even when there is nothing.
 export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone = false }) {
-  const { data: rides, reload } = useData(partnerFoodOrders)
+  const { data: rides, reload: reloadRides } = useData(partnerFoodOrders)
+  // Update 106: which taken orders the customer has said yes to (null before the update: no customer step).
+  const { data: checks, reload: reloadChecks } = useData(customerChecks)
+  const reload = useCallback(() => {
+    reloadRides()
+    reloadChecks()
+  }, [reloadRides, reloadChecks])
+  // Opens the "Problem with this order?" box below a trip on "Not answering" / "Customer said no".
+  const [issue, setIssue] = useState({})
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [cheer, setCheer] = useState('')
@@ -110,13 +120,17 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
       {msg && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{msg}</p>}
       {cheer && <p className="rounded-2xl bg-emerald-600 p-3 text-center text-sm font-bold text-white shadow-lg">{cheer}</p>}
       {fresh.map((o) => (
-        <NewOrder key={o.id} o={o} busy={busy === o.id} onTake={() => go(o, 'take', `${o.no} is yours. Call ${o.restaurant} now.`)} />
+        <NewOrder key={o.id} o={o} busy={busy === o.id} onTake={() => go(o, 'take', checks ? `${o.no} is yours. Call the customer first.` : `${o.no} is yours. Call ${o.restaurant} now.`)} />
       ))}
       {mine.map((o) => (
         <div key={o.id}>
-          <Trip o={o} store={store} busy={busy === o.id}
+          <Trip o={o} store={store} busy={busy === o.id} check={checks ? checks[o.id] ?? { ok: false, calls: 0 } : null}
+            onChecked={reloadChecks} onIssue={(mode) => setIssue({ id: o.id, mode, at: Date.now() })}
             onStep={(s) => go(o, s, s === 'delivered' ? `Delivered ${o.no}! Great job 🎉` : '')} />
-          {['placed', 'confirmed', 'picked'].includes(o.status) && <IssueBox kind="food" order={o} phone={o.phone} tone="red" onChanged={reload} />}
+          {['placed', 'confirmed', 'picked'].includes(o.status) && (
+            <IssueBox kind="food" order={o} phone={o.phone} tone="red" onChanged={reload}
+              start={issue.id === o.id ? issue : null} />
+          )}
         </div>
       ))}
       {done.length > 0 && <DoneToday rides={done} />}
@@ -149,8 +163,14 @@ function NewOrder({ o, busy, onTake }) {
   )
 }
 
-function Trip({ o, store, busy, onStep }) {
+function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
   const p = progress(o)
+  // Step 1 starts with the customer (update 106): until they say yes, the restaurant isn't called.
+  const askCustomer = p === 1 && check != null && !check.ok
+  const [calls, setCalls] = useState(0)
+  const [answering, setAnswering] = useState(false)
+  const [answerMsg, setAnswerMsg] = useState('')
+  const confirmCalls = Math.max(calls, check?.calls ?? 0)
   const [ticked, setTicked] = useState({})
   const [armed, setArmed] = useState('')
   const [qr, setQr] = useState('')
@@ -185,8 +205,22 @@ function Trip({ o, store, busy, onStep }) {
     }
   }
 
+  async function answer(skip) {
+    setAnswering(true)
+    setAnswerMsg('')
+    try {
+      await customerAnswer(o.id, skip)
+      navigator.vibrate?.(40)
+      onChecked?.()
+    } catch (e) {
+      setAnswerMsg(e.message)
+    } finally {
+      setAnswering(false)
+    }
+  }
+
   const headline = [
-    '', `Call ${o.restaurant} and give the order`,
+    '', askCustomer ? `Call ${o.name} to confirm` : `Call ${o.restaurant} and give the order`,
     leaveIn == null ? `Go to ${o.restaurant}` : leaveIn > 0 ? `Leave at ${clock(o.leave_at)}` : `Leave now for ${o.restaurant}`,
     `Deliver to ${o.name}`, 'Delivered',
   ][p]
@@ -224,12 +258,70 @@ function Trip({ o, store, busy, onStep }) {
             )
           })}
         </ol>
+        {p >= 1 && p <= 3 && (o.phone || o.pickup_phone) && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {o.phone ? (
+              <a href={`tel:+91${o.phone}`} onClick={() => (askCustomer ? logConfirmCall(o.id) : logCall('food', o.id))}
+                className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl bg-white/15 px-2.5 py-1.5 ring-1 ring-white/30">
+                <User size={16} className="shrink-0" />
+                <span className="min-w-0 leading-tight"><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">Customer</span><span className="block text-sm font-bold tabular-nums">{o.phone}</span></span>
+              </a>
+            ) : <span />}
+            {o.pickup_phone ? (
+              <a href={`tel:+91${o.pickup_phone}`} className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl bg-white/15 px-2.5 py-1.5 ring-1 ring-white/30">
+                <Store size={16} className="shrink-0" />
+                <span className="min-w-0 leading-tight"><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">Restaurant</span><span className="block text-sm font-bold tabular-nums">{o.pickup_phone}</span></span>
+              </a>
+            ) : <span />}
+          </div>
+        )}
       </div>
 
       <div className="space-y-3 p-4">
-        {/* 1. Call the restaurant: read out the dishes. */}
-        {p === 1 && (
+        {/* 0. Call the customer first (update 106): is the order real, are they ready to take it? */}
+        {askCustomer && (
           <>
+            {o.phone ? (
+              <a href={`tel:+91${o.phone}`} onClick={() => { logConfirmCall(o.id); setCalls(confirmCalls + 1) }}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-red-600 bg-white text-lg font-bold text-red-700">
+                <PhoneCall size={20} /> Call {o.name}
+              </a>
+            ) : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">No phone number for the customer. Call the owner.</p>}
+            <div className="rounded-xl bg-neutral-50 p-3 text-sm">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Say</p>
+              <p className="mt-1">"Hello, this is Jholzo. You ordered from <b>{o.restaurant}</b>: {o.items.map((i) => `${dishText(i)} ×${i.qty}`).join(', ')}. Total <b>{rupee(o.total)}</b>, {o.payment === 'upi' ? 'UPI' : 'cash'} on delivery, to {o.address}{o.area ? `, ${o.area}` : ''}. Shall we order it?"</p>
+              {confirmCalls > 0 && <p className="mt-2 text-xs text-muted">Calls made: {confirmCalls}</p>}
+            </div>
+            {answerMsg && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{answerMsg}</p>}
+            <button type="button" disabled={answering || busy} onClick={() => answer(false)}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-red-600 text-base font-bold text-white shadow-lg active:scale-[0.98] disabled:opacity-60">
+              {answering ? 'Saving…' : '👍 Customer said yes'}
+            </button>
+            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+              <button type="button" onClick={() => onIssue?.('cancel')} className="min-h-10 rounded-xl bg-white text-red-700 ring-1 ring-red-300">
+                Customer said no
+              </button>
+              <button type="button" onClick={() => onIssue?.('noanswer')} className="min-h-10 rounded-xl bg-white text-amber-900 ring-1 ring-amber-300">
+                Not answering
+              </button>
+            </div>
+            {confirmCalls >= 2 && (
+              <button type="button" disabled={answering || busy} onClick={() => (armed === 'skip' ? (setArmed(''), answer(true)) : setArmed('skip'))}
+                className={`block w-full text-center text-xs font-semibold underline ${armed === 'skip' ? 'text-red-700' : 'text-muted'}`}>
+                {armed === 'skip' ? "Tap again: give it to the restaurant without the customer's yes" : "Couldn't reach them? Order anyway"}
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={() => twice('back', 'release')}
+              className={`block w-full text-center text-xs font-semibold underline ${armed === 'back' ? 'text-red-700' : 'text-muted'}`}>
+              {armed === 'back' ? 'Tap again: give it back' : "Can't go? Give it back"}
+            </button>
+          </>
+        )}
+
+        {/* 1. Call the restaurant: read out the dishes. */}
+        {p === 1 && !askCustomer && (
+          <>
+            {check?.ok && <p className="rounded-xl bg-emerald-50 p-2.5 text-sm font-semibold text-emerald-800">{check.skipped ? '⚠️ Customer not reached: giving the order anyway.' : '👍 The customer said yes. Now give the order to the restaurant.'}</p>}
             {o.pickup_phone ? (
               <a href={`tel:+91${o.pickup_phone}`} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-red-600 bg-white text-lg font-bold text-red-700">
                 <Phone size={20} /> Call {o.restaurant}

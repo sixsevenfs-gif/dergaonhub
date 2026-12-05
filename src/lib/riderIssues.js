@@ -94,3 +94,41 @@ export async function partnerRescues() {
   if (error) return []
   return data ?? []
 }
+
+/* ---------- Update 106: call the customer first (food) ---------- */
+
+const demoOk = {}
+
+/** { [food order id]: { ok, skipped, calls } } for today's food orders; null before update 106. */
+export async function customerChecks() {
+  if (!sb) return { ...demoOk }
+  const { data, error } = await sb.rpc('partner_food_customer_ok')
+  // Before update 106 the step is skipped (null): riders go straight to the restaurant as before.
+  if (error) return /Could not find|does not exist|schema cache/i.test(error.message) ? null : {}
+  return data ?? {}
+}
+
+/** A confirm call to the customer (logged; never blocks the call). */
+export function logConfirmCall(id) {
+  if (!sb) {
+    const d = (demoOk[id] ??= { ok: false, skipped: false, calls: 0 })
+    d.calls++
+    return
+  }
+  at().then((l) => sb.rpc('partner_event', { p_kind: 'food', p_order_id: id, p_event: 'confirm_call', ...l })).catch(() => {})
+}
+
+/** "Customer said yes", or "couldn't reach them, give it to the restaurant anyway" (after 2 calls). */
+export async function customerAnswer(id, skip = false) {
+  if (!sb) {
+    const d = (demoOk[id] ??= { ok: false, skipped: false, calls: 0 })
+    if (skip && d.calls < 2) throw new Error('Call the customer at least 2 times first.')
+    Object.assign(d, { ok: true, skipped: skip })
+    return
+  }
+  const { error } = await sb.rpc('partner_event', { p_kind: 'food', p_order_id: id, p_event: skip ? 'customer_skip' : 'customer_ok', ...(await at()) })
+  if (error) {
+    if (/Unknown step/.test(error.message)) throw new Error('Run update 106 in the database first.')
+    throw new Error(error.message)
+  }
+}
