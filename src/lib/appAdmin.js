@@ -91,7 +91,7 @@ async function sendPushNow({ title, body, image = '', link = '', audience = 'all
 }
 
 /** Most notifications that can wait to be sent at once (the database checks it too, update 078). */
-export const MAX_SCHEDULED = 5
+export const MAX_SCHEDULED = 6
 
 /**
  * Saves a notification to be sent at `sendAt` (update 078). The database's own timer sends it then, whether or not
@@ -103,7 +103,7 @@ async function schedulePushNow({ title, body, image = '', link = '', audience = 
   if (audience === 'phones' && !phones.length) throw new Error('Add at least one 10-digit number.')
   if (!(new Date(sendAt) > new Date(Date.now() + 60_000))) throw new Error('Choose a time at least 2 minutes from now.')
   if (!sb) {
-    if (demo.campaigns.filter((c) => c.status === 'scheduled').length >= MAX_SCHEDULED) throw new Error('You can schedule at most 5 notifications. Cancel one, or wait until one is sent.')
+    if (demo.campaigns.filter((c) => c.status === 'scheduled').length >= MAX_SCHEDULED) throw new Error(`You can schedule at most ${MAX_SCHEDULED} notifications. Cancel one, or wait until one is sent.`)
     demo.campaigns.push({ ...row, id: `c${demo.campaigns.length + 1}`, created_at: new Date().toISOString(), targeted: 0, sent: 0, failed: 0 })
     return
   }

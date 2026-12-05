@@ -157,19 +157,56 @@ function sendAndroid(token: string, n: Note): Promise<Result> {
   return fcm({ token, data, android: { priority: 'HIGH', ttl: n.channel === 'offers' ? '86400s' : '21600s' } })
 }
 
-/* ---------- iPhone: APNs with a .p8 key (ES256 token, renewed every 40 minutes) ---------- */
+/* ---------- iPhone: APNs with a .p8 key (one ES256 token, shared, renewed every 45 minutes) ---------- */
 
-let apple = ''
+// Apple refuses a new provider token more often than about once every 20 minutes ("429 TooManyProviderTokenUpdates").
+// Before update 098 each start of this function signed its own, and 20 sends at once each signed one too, so
+// iPhones failed. Now one token is kept in push_apple_token and every run uses it for 45 minutes (Apple's limit is
+// 60). The renewal only takes the row if it is still old, so two runs at once end up with the same token.
+const APPLE_TTL = 45 * 60_000
+let apple: Promise<string> | null = null
 let appleAt = 0
 
-async function appleToken() {
-  if (apple && Date.now() - appleAt < 40 * 60_000) return apple
-  apple = await appleJwt(Deno.env.get('APNS_KEY')!, Deno.env.get('APNS_KEY_ID')!, Deno.env.get('APNS_TEAM_ID') ?? 'J56X4MYK58')
+const signApple = () => appleJwt(Deno.env.get('APNS_KEY')!, Deno.env.get('APNS_KEY_ID')!, Deno.env.get('APNS_TEAM_ID') ?? 'J56X4MYK58')
+
+async function sharedAppleToken(mode: 'use' | 'reread' | 'renew'): Promise<string> {
+  const read = async () => {
+    const res = await db('push_apple_token?id=eq.1&select=token,made_at')
+    if (!res.ok) return null // update 098 not run: keep it in this run only
+    const [row] = await res.json()
+    return row ?? null
+  }
+  const row = await read()
+  if (!row) return await signApple()
+  const age = Date.now() - new Date(row.made_at).getTime()
+  if (row.token && age < APPLE_TTL && mode !== 'renew') return row.token
+  // Apple said the token is old: a new one, but never within 20 minutes of the last.
+  if (row.token && mode === 'renew' && age < 20 * 60_000) return row.token
+  const token = await signApple()
+  const take = await db(`push_apple_token?id=eq.1&made_at=eq.${encodeURIComponent(row.made_at)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ token, made_at: new Date().toISOString() }),
+  })
+  if (take.ok && (await take.json()).length) return token
+  // Another run renewed it a moment ago: use theirs.
+  return (await read())?.token || token
+}
+
+// 'use': this run's token (read again from the table after 5 minutes); 'reread': the table's token now (Apple
+// refused ours as too new: another run may have stored a different one); 'renew': Apple said ours is expired.
+function appleToken(mode: 'use' | 'reread' | 'renew' = 'use'): Promise<string> {
+  if (mode === 'use' && apple && Date.now() - appleAt < 5 * 60_000) return apple
   appleAt = Date.now()
+  // One promise for every send of this run, so 20 sends at once share one token.
+  apple = sharedAppleToken(mode).catch((e) => {
+    apple = null
+    throw e
+  })
   return apple
 }
 
-async function sendIos(token: string, env: string, n: Note): Promise<Result> {
+async function sendIos(token: string, env: string, n: Note, retry = true): Promise<Result> {
   if (!Deno.env.get('APNS_KEY') || !Deno.env.get('APNS_KEY_ID')) return { r: 'fail', why: 'The APNS_KEY / APNS_KEY_ID secrets are not set in Supabase.' }
   const host = env === 'dev' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
   const res = await fetch(`${host}/3/device/${token}`, {
@@ -191,6 +228,11 @@ async function sendIos(token: string, env: string, n: Note): Promise<Result> {
   })
   if (res.ok) return { r: 'ok' }
   const text = await res.text()
+  // The token was refused as old or too new: once more with the shared one (renewed if it is old).
+  if (retry && /TooManyProviderTokenUpdates|ExpiredProviderToken|InvalidProviderToken/.test(text)) {
+    await appleToken(/ExpiredProviderToken/.test(text) ? 'renew' : 'reread')
+    return sendIos(token, env, n, false)
+  }
   const gone = res.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(text)
   return { r: gone ? 'gone' : 'fail', why: `Apple ${res.status}: ${text.slice(0, 160)}` }
 }
