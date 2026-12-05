@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { CircleCheck, Flame, Phone, RotateCcw, Send, Smartphone, StickyNote, Star } from 'lucide-react'
+import { Bot, CircleCheck, Flame, Phone, RotateCcw, Send, Smartphone, StickyNote, Star } from 'lucide-react'
 import { lbtn, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { WhatsAppIcon } from '../../../components/icons.jsx'
 import { useData } from '../../../lib/useData.js'
@@ -8,7 +8,7 @@ import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
 import { useRole } from '../../../lib/role.js'
 import { fmtDateTime, rupee } from '../../../lib/format.js'
 import { toWa, waLink } from '../../../lib/whatsapp.js'
-import { APP_NAME, KIND_LABEL, REFUND_HOW, fillReply, getTicket, photoLinks, quickReplies, resolveTicket, sendReply, setTicket } from '../../../lib/support.js'
+import { APP_NAME, KIND_LABEL, REFUND_HOW, aiAnswerAgain, fillReply, isAiMessage, getTicket, photoLinks, quickReplies, resolveTicket, sendReply, setTicket } from '../../../lib/support.js'
 import { deviceName } from '../../../lib/appUsers.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import { KindIcon, StatusChip, TopicChip } from './SupportBits.jsx'
@@ -94,6 +94,22 @@ export default function SupportTicket() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
+          {(t.ai_summary || t.ai_replies > 0) && (
+            <div className={`${lcard} flex items-start gap-3 border-violet-200 bg-violet-50/60 p-4`}>
+              <Bot size={20} className="mt-0.5 shrink-0 text-violet-700" />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-bold text-violet-900">Assistant summary</p>
+                {t.ai_summary && <p className="text-violet-950">{t.ai_summary}</p>}
+                <p className="mt-1 text-xs text-violet-700">
+                  {t.ai_off ? 'The assistant stopped here because the team replied.' : `The assistant answered ${t.ai_replies} time${t.ai_replies === 1 ? '' : 's'} here. Your reply stops it.`}
+                </p>
+              </div>
+              {t.ai_off && t.status !== 'resolved' && (
+                <button type="button" disabled={!!busy} onClick={() => act('ai', () => aiAnswerAgain(id))} className={`${lbtnOutline} h-9 shrink-0 px-3 text-sm`}>Let the assistant answer again</button>
+              )}
+            </div>
+          )}
+
           {/* The conversation */}
           <div className={`${lcard} space-y-3 p-4`}>
             {t.messages.map((m) => (m.sender === 'system' ? (
@@ -101,9 +117,9 @@ export default function SupportTicket() {
             ) : (
               <div key={m.id} className={`flex ${m.sender === 'customer' ? 'justify-start' : 'justify-end'}`}>
                 <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${m.internal ? 'border border-amber-300 bg-amber-50 text-amber-950'
-                  : m.sender === 'customer' ? 'border border-neutral-200 bg-white' : 'bg-teal-700 text-white'}`}>
+                  : m.sender === 'customer' ? 'border border-neutral-200 bg-white' : isAiMessage(m) ? 'bg-violet-700 text-white' : 'bg-teal-700 text-white'}`}>
                   <p className={`mb-0.5 text-[11px] font-bold ${m.internal ? 'text-amber-700' : m.sender === 'customer' ? 'text-neutral-500' : 'text-white/75'}`}>
-                    {m.internal ? <><StickyNote size={11} className="inline" /> Team note · {m.staff_name}</> : m.sender === 'customer' ? (t.customer_name || 'Customer') : `Jholzo Support · ${m.staff_name}`}
+                    {m.internal ? <><StickyNote size={11} className="inline" /> Team note · {m.staff_name}</> : m.sender === 'customer' ? (t.customer_name || 'Customer') : isAiMessage(m) ? <><Bot size={11} className="inline" /> Jholzo Assistant (auto)</> : `Jholzo Support · ${m.staff_name}`}
                   </p>
                   {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
                   {m.photos?.length > 0 && (

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Flame, Search } from 'lucide-react'
+import { Bot, ChevronRight, Flame, Search } from 'lucide-react'
 import { lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
-import { APP_NAME, KINDS, listTickets, since, supportCounts } from '../../../lib/support.js'
+import { AI_ENGINES, AI_MODES, APP_NAME, KINDS, aiSupportMode, listTickets, setAiSupportMode, since, supportCounts } from '../../../lib/support.js'
+import { useRole } from '../../../lib/role.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import { KindIcon, StatusChip, SupportHeader, TopicChip } from './SupportBits.jsx'
 
@@ -33,6 +34,8 @@ export default function SupportInbox() {
           <span className="rounded-full bg-white/15 px-2.5 py-1">{counts?.pending ?? 0} waiting for the customer</span>
         </div>
       </SupportHeader>
+
+      <AiSwitch />
 
       <div className="flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 [scrollbar-width:none]">
         {TABS.map(([k, label]) => (
@@ -97,5 +100,74 @@ export default function SupportInbox() {
         </ul>
       )}
     </div>
+  )
+}
+
+// Jholzo Assistant (update 099): answers customers in Help & support. The free bot costs nothing; Claude AI needs
+// the Anthropic key. The owner switches it; the team sees what is on.
+function AiSwitch() {
+  const { isOwner } = useRole()
+  const { data: st, refresh } = useData(aiSupportMode)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (st === undefined) return null
+  if (st === null) {
+    return isOwner ? <p className={`${lcard} p-3 text-sm text-neutral-600`}>Auto-reply assistant: run update 099 in the Supabase SQL Editor first.</p> : null
+  }
+  const save = async (mode, engine) => {
+    setErr('')
+    setBusy(true)
+    try {
+      await setAiSupportMode(mode, engine)
+      refresh()
+    } catch (e) {
+      setErr(e.message)
+    }
+    setBusy(false)
+  }
+  const on = st.mode !== 'off'
+  const seg = (list, value, onPick, label) => (
+    <div className="grid gap-1 rounded-xl bg-neutral-100 p-1" style={{ gridTemplateColumns: `repeat(${list.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+      {list.map(([k, l]) => (
+        <button key={k} type="button" role="radio" aria-checked={value === k} disabled={busy} onClick={() => onPick(k)}
+          className={`min-h-10 rounded-lg px-1 text-xs font-semibold sm:text-sm ${value === k ? 'bg-white shadow' : 'text-neutral-600'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  return (
+    <section className={`${lcard} space-y-3 p-4`}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-700"><Bot size={20} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">
+            Auto-reply assistant{' '}
+            <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${on ? 'bg-violet-100 text-violet-800' : 'bg-neutral-100 text-neutral-600'}`}>
+              {!on ? 'Off' : `${st.engine === 'claude' ? 'Claude AI' : 'Free bot'} · ${st.mode === 'closed' ? 'when closed' : 'always'}`}
+            </span>
+          </h2>
+          <p className="text-sm text-neutral-500">
+            Answers customers at once as "Jholzo Assistant": where the order is, asks for the item and a photo, cancel, payment, login and address help,
+            and writes a one-line summary for you. It never promises a refund or anything with money, and stops in a request once you reply there.
+          </p>
+        </div>
+      </div>
+      {isOwner && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-semibold text-neutral-500">When it answers</p>
+            {seg(AI_MODES, st.mode, (m) => save(m, st.engine), 'When it answers')}
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-semibold text-neutral-500">How</p>
+            {seg(AI_ENGINES, st.engine, (e) => save(st.mode, e), 'Engine')}
+          </div>
+        </div>
+      )}
+      {isOwner && st.engine === 'claude' && (
+        <p className="text-xs text-neutral-500">Claude AI writes every answer itself (a few paise a chat). It needs the ANTHROPIC_API_KEY secret and the support-ai function; without them nothing is sent, so keep the free bot until then.</p>
+      )}
+      {isOwner && st.engine === 'bot' && <p className="text-xs text-neutral-500">The free bot costs nothing: it answers from ready-made replies in English, Hinglish or Hindi, using the order's real status.</p>}
+      {err && <p className="text-sm text-red-600">{err}</p>}
+    </section>
   )
 }

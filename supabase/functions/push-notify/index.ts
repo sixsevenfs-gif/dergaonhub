@@ -53,8 +53,8 @@ function groceryNote(kind: string, o: Record<string, any>): Note | null {
       // Update 086: placed while the store was closed: delivered as soon as possible after it opens.
       const later = o.express_by && new Date(o.express_by).getTime() - new Date(o.created_at).getTime() > 90 * 60_000
       const promise = later
-        ? `Our store is closed now. We will deliver it as soon as we open, by ${clock(o.express_by)}.`
-        : 'We will deliver it within 30–45 minutes.'
+        ? `Our store is closed now. We will deliver it after we open, by ${clock(o.express_by)}.`
+        : 'Our delivery partner leaves the store with it within 30 minutes.'
       return {
         ...base, title: 'Order received 🧾',
         body: o.payment_method === 'upi_now' && !paid

@@ -59,8 +59,10 @@ const demo = (() => {
     }
   }
   const tickets = [
-    ticket(4, { customer_name: 'Asha Devi', kind: 'food', topic: 'missing_item', priority: 'high', food_order_id: 'fo4', order_number: 'JF-1004', restaurant_name: 'Food delight' }, [
+    ticket(4, { customer_name: 'Asha Devi', kind: 'food', topic: 'missing_item', priority: 'high', food_order_id: 'fo4', order_number: 'JF-1004', restaurant_name: 'Food delight',
+      ai_summary: 'Raita missing from JF-1004 (photo sent), roti was cold. Wants the raita money back.', ai_off: false, ai_replies: 1 }, [
       msg(14, 'customer', 'The raita is missing from my order. I paid for it.', { photos: ['demo/raita.jpg'] }),
+      msg(13, 'support', "Hi Asha, this is Jholzo's automatic assistant; our team will see this too. Thank you, we have your message and photo. Our team will check it and decide what to do. Our team will reply here soon.", { staff_name: 'Jholzo Assistant', staff_id: null }),
       msg(9, 'customer', 'Also the roti was cold.'),
     ]),
     ticket(3, { customer_name: 'Rahul Das', kind: 'grocery', topic: 'damaged', priority: 'high', status: 'pending', order_id: 'o1002', order_number: 'DG-1002', first_response_at: ago(150) }, [
@@ -85,7 +87,7 @@ const demo = (() => {
     { id: 'q4', title: 'Refund as Jholzo Money', body: 'We have added your refund to Jholzo Money. You will find it in the app under Account → Jholzo Money, for your next grocery order.', sort: 4 },
     { id: 'q5', title: 'All done', body: 'Glad we could help, {name}! If anything else comes up, just reply here.', sort: 5 },
   ]
-  return { tickets, replies, ago }
+  return { tickets, replies, ago, ai: { mode: 'always', engine: 'bot' } }
 })()
 
 const strip = ({ messages, ...t }) => t // eslint-disable-line no-unused-vars
@@ -169,11 +171,47 @@ export async function sendReply(id, text, internal = false) {
   if (!body) throw new Error('Write a reply first.')
   if (!sb) {
     const t = demo.tickets.find((x) => x.id === id)
-    t.messages.push({ id: `m${Date.now()}`, created_at: new Date().toISOString(), sender: 'support', body, photos: [], internal, staff_name: 'Owner' })
+    t.messages.push({ id: `m${Date.now()}`, created_at: new Date().toISOString(), sender: 'support', body, photos: [], internal, staff_name: 'Owner', staff_id: 'owner' })
+    if (!internal) t.ai_off = true
     if (!internal) touch(t, { status: t.status === 'resolved' ? 'resolved' : 'pending', first_response_at: t.first_response_at ?? new Date().toISOString(), last_from: 'support', last_preview: body.slice(0, 140), last_message_at: new Date().toISOString() })
     return
   }
   check(await sb.rpc('desk_support_send', { p_id: id, p_message: body, p_internal: internal }))
+}
+
+/* ---------- Jholzo Assistant, the AI helper (update 099) ---------- */
+
+export const AI_MODES = [['off', 'Off'], ['closed', 'When closed'], ['always', 'Always']]
+export const AI_NAME = 'Jholzo Assistant'
+/** A reply written by the assistant (team replies carry the staff member's login). */
+export const isAiMessage = (m) => m.sender === 'support' && !m.staff_id && m.staff_name === AI_NAME
+
+export const AI_ENGINES = [['bot', 'Free bot'], ['claude', 'Claude AI']]
+
+/** { mode: 'off' | 'closed' | 'always', engine: 'bot' | 'claude' }, or null before update 099. */
+export async function aiSupportMode() {
+  if (!sb) return { ...demo.ai }
+  const { data, error } = await sb.from('store_settings').select('ai_support, ai_engine').eq('id', 1).maybeSingle()
+  if (error) return missing(error) || /ai_support|ai_engine/.test(error.message) ? null : { mode: 'off', engine: 'bot' }
+  return { mode: data?.ai_support ?? 'off', engine: data?.ai_engine ?? 'bot' }
+}
+
+/** Owner: when the assistant answers (off, while the store is closed, always) and with which engine. */
+export async function setAiSupportMode(mode, engine) {
+  if (!sb) {
+    demo.ai = { mode, engine }
+    return
+  }
+  check(await sb.rpc('admin_set_ai_support', { p_mode: mode, p_engine: engine }))
+}
+
+/** Let the assistant answer again in one request (it stops once the team replies there). */
+export async function aiAnswerAgain(id) {
+  if (!sb) {
+    Object.assign(demo.tickets.find((x) => x.id === id), { ai_off: false })
+    return
+  }
+  check(await sb.rpc('desk_support_ai_again', { p_id: id }))
 }
 
 /** Open again / waiting for the customer, or urgent / normal. */
