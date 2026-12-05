@@ -10,13 +10,13 @@ const check = ({ data, error }) => {
 
 let lastPlace = null
 let lastAt = 0
-/** The phone's location if it gives one within 4 seconds (kept for a minute); null otherwise. Never blocks a step. */
-export function here() {
+/** The phone's location if it gives one within `wait` ms (kept for a minute); null otherwise. Never blocks a step. */
+export function here(wait = 4000) {
   if (lastPlace && Date.now() - lastAt < 60_000) return Promise.resolve(lastPlace)
   if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null)
   return new Promise((resolve) => {
     const done = (v) => resolve(v)
-    const t = setTimeout(() => done(lastPlace), 4000)
+    const t = setTimeout(() => done(lastPlace), wait)
     navigator.geolocation.getCurrentPosition(
       (p) => {
         clearTimeout(t)
@@ -28,13 +28,13 @@ export function here() {
         clearTimeout(t)
         done(lastPlace)
       },
-      { enableHighAccuracy: true, timeout: 4000, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: wait, maximumAge: 60_000 },
     )
   })
 }
 
-const at = async () => {
-  const p = await here()
+const at = async (wait) => {
+  const p = await here(wait)
   return { p_lat: p?.lat ?? null, p_lng: p?.lng ?? null }
 }
 
@@ -68,7 +68,7 @@ export async function noAnswer(kind, id) {
 
 export async function notReachable(kind, id) {
   if (!sb) return { cancelled: true }
-  return check(await sb.rpc('partner_not_reachable', { p_kind: kind, p_order_id: id, ...(await at()) }))
+  return check(await sb.rpc('partner_not_reachable', { p_kind: kind, p_order_id: id, ...(await at(12_000)) }))
 }
 
 export async function cancelStart(kind, id, reason) {

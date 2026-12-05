@@ -9,6 +9,7 @@ import { partnerFoodOrders, partnerFoodStep } from '../../lib/foodAdmin.js'
 import { partnerAppTook } from '../../lib/partnerApp.js'
 import UpiQr from './UpiQr.jsx'
 import IssueBox from './IssueBox.jsx'
+import ConfirmDelivery from './ConfirmDelivery.jsx'
 import RescuePanel from './RescuePanel.jsx'
 import { logCall } from '../../lib/riderIssues.js'
 
@@ -155,7 +156,8 @@ function Trip({ o, store, busy, onStep }) {
   const [qr, setQr] = useState('')
   const [copied, setCopied] = useState(false)
   useEffect(() => {
-    if (!armed) return undefined
+    // "Tap again" buttons go back after 5 seconds; the "Confirm delivery?" box stays until Yes or No.
+    if (!armed || armed === 'done') return undefined
     const t = setTimeout(() => setArmed(''), 5000)
     return () => clearTimeout(t)
   }, [armed])
@@ -312,11 +314,16 @@ function Trip({ o, store, busy, onStep }) {
               </div>
               {o.note && <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-amber-50 p-2 text-xs text-amber-900"><MessageCircle size={14} className="mt-0.5 shrink-0" /> {o.note}</p>}
             </div>
-            <button type="button" disabled={busy} onClick={() => twice('done', 'delivered')}
-              className={`flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-bold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60 ${armed === 'done' ? 'animate-pulse bg-emerald-700' : 'bg-emerald-600'}`}>
-              {busy ? 'Saving…' : armed === 'done' ? 'Tap again to confirm: delivered'
-                : `✅ Delivered · ${o.payment === 'upi' ? 'paid by UPI' : `collected ${rupee(o.total)}`}`}
-            </button>
+            {armed === 'done' ? (
+              <ConfirmDelivery number={o.no} name={o.name} busy={busy}
+                money={o.payment === 'upi' ? `Paid by UPI: ${rupee(o.total)}` : `Cash collected: ${rupee(o.total)}`}
+                onNo={() => setArmed('')} onYes={() => { setArmed(''); onStep('delivered') }} />
+            ) : (
+              <button type="button" disabled={busy} onClick={() => setArmed('done')}
+                className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-base font-bold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60">
+                {busy ? 'Saving…' : `✅ Delivered · ${o.payment === 'upi' ? 'paid by UPI' : `collected ${rupee(o.total)}`}`}
+              </button>
+            )}
           </>
         )}
       </div>

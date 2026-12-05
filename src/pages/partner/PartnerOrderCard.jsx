@@ -5,7 +5,7 @@ import { card } from '../../components/ui.js'
 import MapPreview from '../../components/MapPreview.jsx'
 import ItemPhoto from '../../components/ItemPhoto.jsx'
 import {
-  confirmOrder, deliveryPhotoUrl, logMessage, partnerComplete, partnerNoShow, partnerPaidByQr, partnerUndoDelivered, removeOrderItem, removeShopBill, saveShopBill, sendAutoMessage,
+  confirmOrder, deliveryPhotoUrl, logMessage, partnerComplete, partnerNoShow, partnerPaidByQr, removeOrderItem, removeShopBill, saveShopBill, sendAutoMessage,
   setDispatch, setPicked, uploadDeliveryPhoto, uploadShopBill,
 } from '../../lib/store.js'
 import { compressImage } from '../../lib/image.js'
@@ -14,6 +14,7 @@ import { mapsLink } from '../../lib/delivery.js'
 import { billMessage, customerMessage, messagePhone, toWa, waLink } from '../../lib/whatsapp.js'
 import { stageOf } from './stage.js'
 import IssueBox from './IssueBox.jsx'
+import ConfirmDelivery from './ConfirmDelivery.jsx'
 import { logCall } from '../../lib/riderIssues.js'
 import UpiQr from './UpiQr.jsx'
 import PayBack, { CASH_BY } from './PayBack.jsx'
@@ -527,6 +528,9 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
     if (owesAdmin) setOpen(true)
   }, [owesAdmin])
   const [error, setError] = useState('')
+  // "Confirm delivery?" before an order is marked delivered (no undo afterwards).
+  const [confirming, setConfirming] = useState(false)
+  const [delivering, setDelivering] = useState(false)
   // Riders buy at the shop (Settings, update 048; missing before it = on). Off: the owner buys everything.
   const buying = store.riders_buy !== false
   // Items someone else ticked (the owner bought them): a rider can't change those ticks or pay for them.
@@ -829,15 +833,25 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
                 />
               )}
               <PhotoStep orderId={o.id} shot={shot} onShot={setShot} onError={setError} />
-              {photo ? (
+              {photo ? (confirming ? (
+                <ConfirmDelivery number={o.order_number} name={o.customer_name} busy={delivering}
+                  money={isCash && !byQr ? `Cash collected: ${rupee(o.total)}` : paidOnline ? 'Paid online' : 'Paid by UPI'}
+                  onNo={() => setConfirming(false)}
+                  onYes={async () => {
+                    setDelivering(true)
+                    await deliver()
+                    setDelivering(false)
+                    setConfirming(false)
+                  }} />
+              ) : (
                 <button
                   type="button"
-                  onClick={deliver}
+                  onClick={() => setConfirming(true)}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1FAF54] px-4 text-[15px] font-semibold text-ink active:scale-[.99]"
                 >
                   <Check size={18} /> Delivered
                 </button>
-              ) : (
+              )) : (
                 <p className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 text-sm text-muted">
                   <Lock size={15} /> Take the photo to mark delivered
                 </p>
@@ -867,11 +881,6 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
             </button>
           )}
 
-          {done && (
-            <button type="button" onClick={run(() => partnerUndoDelivered(o.id))} className="flex h-10 items-center gap-2 text-sm font-semibold text-muted">
-              <Undo2 size={16} /> Undo delivered (tapped by mistake)
-            </button>
-          )}
 
           {o.messages?.length > 0 && (
             <ul className="space-y-1 border-t border-line/60 pt-3 text-xs text-muted">

@@ -103,6 +103,9 @@ export default function IssueBox({ kind, order, phone, onChanged, tone = 'brand'
                   ) : (
                     <p className="text-xs text-amber-900">"Take it back" opens after the 10 minutes and 3 calls from this page. Keep calling.</p>
                   )}
+                  {st.can_take_back && (
+                    <p className="text-[11px] text-muted">Stay at the customer's address with location on: taking it back works only within 1 km of their pin.</p>
+                  )}
                 </>
               )}
             </div>

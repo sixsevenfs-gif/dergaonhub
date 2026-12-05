@@ -39,7 +39,8 @@ const rupee = (n: number) => {
 }
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
 
-type Note = { title: string; body: string; link: string; kind: string; channel: 'orders' | 'offers'; image?: string; tag?: string }
+// expiresAt (ms): a note that can't reach the phone by then is dropped (Food Rescue: its 15 minutes, update 105).
+type Note = { title: string; body: string; link: string; kind: string; channel: 'orders' | 'offers'; image?: string; tag?: string; expiresAt?: number }
 
 // Grocery: every step of the order. Since update 077 a new order gets "received" (30–45 minutes) and there is no
 // separate "confirmed" (the case stays for calls already queued). The list of all messages is in
@@ -156,7 +157,8 @@ function sendAndroid(token: string, n: Note): Promise<Result> {
   const data: Record<string, string> = { title: n.title, body: n.body, kind: n.kind, link: n.link }
   if (n.image) data.image = n.image
   if (n.tag) data.tag = n.tag
-  return fcm({ token, data, android: { priority: 'HIGH', ttl: n.channel === 'offers' ? '86400s' : '21600s' } })
+  const ttl = n.expiresAt ? `${Math.max(1, Math.floor((n.expiresAt - Date.now()) / 1000))}s` : n.channel === 'offers' ? '86400s' : '21600s'
+  return fcm({ token, data, android: { priority: 'HIGH', ttl } })
 }
 
 /* ---------- iPhone: APNs with a .p8 key (one ES256 token, shared, renewed every 45 minutes) ---------- */
@@ -219,6 +221,7 @@ async function sendIos(token: string, env: string, n: Note, retry = true): Promi
       'apns-push-type': 'alert',
       'apns-priority': '10',
       ...(n.tag ? { 'apns-collapse-id': n.tag.slice(0, 64) } : {}),
+      ...(n.expiresAt ? { 'apns-expiration': String(Math.floor(n.expiresAt / 1000)) } : {}),
       'content-type': 'application/json',
     },
     body: JSON.stringify({
@@ -455,7 +458,8 @@ async function whatsappCode(phone: string, code: string) {
   }
 }
 
-// The rider asked to cancel at the door: the code goes to the customer only (app + WhatsApp), then it is wiped.
+// The rider asked to cancel at the door: the code goes to the customer only (notification + WhatsApp; the app's
+// order page shows it too, update 104).
 async function cancelCode(id: string) {
   if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
   const [c] = await (await db(`order_cancel_codes?id=eq.${id}&select=kind,order_id,code_plain,done`)).json()
@@ -471,7 +475,8 @@ async function cancelCode(id: string) {
   const push = await sendAll(targets, note)
   let wa = 0
   for (const p of phones) if (await whatsappCode(p, c.code_plain)) wa++
-  await db(`order_cancel_codes?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ code_plain: null }) })
+  // Update 104: the code stays (only the customer can read it, in the app's order page) until the order is cancelled
+  // or a new code is asked for; the database wipes it then.
   return json({ ...push, whatsapp: wa })
 }
 
@@ -506,6 +511,7 @@ async function rescueWave(id: string, wave: number) {
     title: `🔥 Food Rescue near you · only ${rupee(x.price)}`,
     body: `${first}${more} from ${x.restaurant_name}, freshly made, ${rupee(x.price)} instead of ${rupee(x.was_price)}, free delivery. Only one, ${mins} min left. Tap to grab it!`,
     link: `${SITE}/rescue/${id}`, kind: 'rescue', channel: 'offers', tag: `rescue-${id}`,
+    expiresAt: new Date(x.expires_at).getTime(),
   }
   return json({ wave, km, ...(await sendAll(targets, note)) })
 }
