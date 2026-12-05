@@ -54,7 +54,7 @@ export const companyOf = (store) => (showGroup(store) ? LEGAL.COMPANY : LEGAL.BR
 
 // Hisaab (the company's money book: balance, expenses, Day book, update 090). Off: it is not in the Admin at all
 // (the menu and the pages); its data stays in the database. Set to true to bring it back.
-export const BOOKS_ON = false
+export const BOOKS_ON = true
 
 // Shopping on the website (jholzo.com and jholzo.pages.dev). Off since the app launch (3 Dec 2026): every shop
 // page (home, products, cart, checkout, login, account, Jholzo Money) shows the "Download Jholzo" page, so orders
