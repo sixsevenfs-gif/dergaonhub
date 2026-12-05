@@ -19,6 +19,10 @@ export const CATEGORIES = [
   'Delivery boy pay', 'Bags / Packing', 'Stock purchase', 'Posters / Marketing', 'Rent / Shop', 'Electricity / Internet', 'Other',
 ]
 
+// A profit written on the Balance page (category = this) also adds to the company balance. Profit written in the
+// Day book doesn't.
+export const TO_BALANCE = 'Company balance'
+
 export const KIND_LABEL = {
   profit: 'Profit', expense: 'Expense', money_in: 'Money put in', balance_set: 'Balance written', balance_out: 'Taken out',
 }
@@ -38,6 +42,10 @@ const demo = {
     { id: 'e4', kind: 'profit', entry_date: addDays(today, -1), amount: 180, title: '', note: '3 orders', category: '', person_id: null, from_company: false, orders: [], created_at: '2026-11-29T10:00:00Z' },
   ],
   deliveries: [],
+  notes: [
+    { id: 'n1', note_date: addDays(today, -1), body: 'Took from the company bank account (not the cash balance) for petrol. Will give back the change.', person_id: 'p2', amount: 500, direction: 'took', settled: false, created_at: '2026-11-29T12:00:00Z', updated_at: '2026-11-29T12:00:00Z' },
+    { id: 'n2', note_date: addDays(today, -3), body: 'Shop owner said rent goes up from January.', person_id: null, amount: null, direction: 'note', settled: false, created_at: '2026-11-27T12:00:00Z', updated_at: '2026-11-27T12:00:00Z' },
+  ],
   orders: [
     { kind: 'grocery', id: 'g1', number: 'DG-1101', name: 'Asha', total: 540, status: 'completed', created_at: `${today}T05:10:00Z`, day: today },
     { kind: 'grocery', id: 'g2', number: 'DG-1102', name: 'Ravi', total: 312, status: 'confirmed', created_at: `${today}T07:40:00Z`, day: today },
@@ -175,6 +183,76 @@ export async function deleteEntry(id) {
   check(await sb.from('book_entries').delete().eq('id', id))
 }
 
+/* ---------- notes (update 097) ---------- */
+
+export const DIRECTIONS = [['took', 'Took'], ['gave', 'Gave'], ['note', 'Just a note']]
+
+/** Every note, newest first. Null before update 097. */
+export async function bookNotes() {
+  if (!sb) return [...demo.notes].sort((a, b) => b.note_date.localeCompare(a.note_date) || b.created_at.localeCompare(a.created_at)).map((n) => ({ ...n }))
+  const all = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('book_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).range(from, from + 999)
+    if (error) {
+      if (missing(error)) return null
+      throw new Error(error.message)
+    }
+    all.push(...data)
+    if (data.length < 1000) return all
+  }
+}
+
+export async function saveNote(n) {
+  const direction = DIRECTIONS.some(([k]) => k === n.direction) ? n.direction : 'note'
+  const amount = direction === 'note' ? null : Math.round(Number(n.amount) * 100) / 100
+  const row = {
+    note_date: n.note_date || dateStr(),
+    body: String(n.body ?? '').trim().slice(0, 2000),
+    person_id: n.person_id || null,
+    amount,
+    direction,
+    settled: !!n.settled,
+    updated_at: new Date().toISOString(),
+  }
+  if (!row.body) throw new Error('Write the note.')
+  if (direction !== 'note' && !(amount > 0)) throw new Error('Write the amount, or pick "Just a note".')
+  if (!sb) {
+    if (n.id) Object.assign(demo.notes.find((x) => x.id === n.id), row)
+    else demo.notes.push({ ...row, id: newId(), created_at: row.updated_at })
+    return
+  }
+  if (n.id) check(await sb.from('book_notes').update(row).eq('id', n.id))
+  else check(await sb.from('book_notes').insert(row))
+}
+
+export async function setNoteSettled(id, settled) {
+  if (!sb) {
+    Object.assign(demo.notes.find((x) => x.id === id), { settled })
+    return
+  }
+  check(await sb.from('book_notes').update({ settled, updated_at: new Date().toISOString() }).eq('id', id))
+}
+
+export async function deleteNote(id) {
+  if (!sb) {
+    demo.notes = demo.notes.filter((n) => n.id !== id)
+    return
+  }
+  check(await sb.from('book_notes').delete().eq('id', id))
+}
+
+/** Per person: what they took and gave in notes not yet settled. */
+export function notesByPerson(notes, people) {
+  const map = new Map()
+  for (const n of notes) {
+    if (!n.person_id || n.settled || n.direction === 'note') continue
+    const r = map.get(n.person_id) ?? { person: people.find((p) => p.id === n.person_id), took: 0, gave: 0 }
+    r[n.direction] += Number(n.amount) || 0
+    map.set(n.person_id, r)
+  }
+  return [...map.values()].filter((r) => r.person).sort((a, b) => (b.took + b.gave) - (a.took + a.gave))
+}
+
 /** Ticks (or clears, with no personId) the delivery boy of these orders. */
 export async function setDelivered(orders, personId) {
   if (!orders.length) return
@@ -230,7 +308,7 @@ export function balanceBook(entries) {
     if (e.kind === 'balance_set') {
       change = bal == null ? amt : amt - bal
       bal = amt
-    } else if (e.kind === 'money_in') change = amt
+    } else if (e.kind === 'money_in' || (e.kind === 'profit' && e.category === TO_BALANCE)) change = amt
     else if (e.kind === 'balance_out' || (e.kind === 'expense' && e.from_company)) change = -amt
     if (change == null) continue
     if (e.kind !== 'balance_set') bal = (bal ?? 0) + change

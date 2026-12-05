@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { pendingChangeCount, setViewerMode } from '../../lib/approvals.js'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, BarChart3, Carrot, ClipboardCheck, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, Package, ScanBarcode,
+  ArrowLeft, BarChart3, Carrot, ClipboardCheck, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, Ellipsis, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, NotebookPen, Package, ScanBarcode,
   Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, Users, UtensilsCrossed, WalletMinimal, X,
 } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
@@ -67,6 +67,7 @@ const NAV = {
     ['/admin/books/expenses', 'Expenses', null, Receipt],
     ['/admin/books/balance', 'Balance', null, Landmark],
     ['/admin/books/people', 'People', null, Users],
+    ['/admin/books/notes', 'Notes', null, NotebookPen],
   ],
   app: [
     ...APP_NAV,

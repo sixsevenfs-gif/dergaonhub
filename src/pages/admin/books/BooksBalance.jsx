@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { lbtnDark, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { dateStr, rupee } from '../../../lib/format.js'
-import { balanceBook, bookEntries, bookPeople, dayText, deleteEntry, saveEntry } from '../../../lib/books.js'
+import { TO_BALANCE, balanceBook, bookEntries, bookPeople, dayText, deleteEntry, saveEntry } from '../../../lib/books.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import { DeleteButton, Empty, Field, Money, Msg, PersonSelect } from './BooksBits.jsx'
 
@@ -15,11 +15,13 @@ async function load() {
 const TABS = [
   ['balance_set', 'Set balance', 'How much the company has on a day (cash + bank). Counting starts again from here.'],
   ['money_in', 'Money in', 'Someone put money into the company.'],
+  ['profit', 'Profit', 'Profit that came into the company. It adds to the balance and to the profit on Hisaab Home. A profit already written in the Day book: don\'t write it again here.'],
   ['balance_out', 'Take out', 'Money taken out of the company (not an expense).'],
 ]
 
 // Admin → Hisaab → Company balance: write the balance once, then money put in adds to it and money taken out
-// and expenses "paid from the company balance" come off it. Profit is not added by itself.
+// and expenses "paid from the company balance" come off it. Profit written here adds to it (Day book profit
+// doesn't, so nothing is counted twice).
 export default function BooksBalance() {
   const { data, error, reload } = useData(load)
   const [tab, setTab] = useState('balance_set')
@@ -41,7 +43,8 @@ export default function BooksBalance() {
     setMsg(null)
     try {
       await saveEntry({ kind: tab, entry_date: form.entry_date, amount: form.amount, note: form.note, person_id: form.person_id || null,
-        title: tab === 'balance_set' ? 'Balance written' : tab === 'money_in' ? 'Money put in' : 'Taken out' })
+        category: tab === 'profit' ? TO_BALANCE : '',
+        title: { balance_set: 'Balance written', money_in: 'Money put in', profit: 'Profit', balance_out: 'Taken out' }[tab] })
       setMsg({ ok: 'Saved.' })
       setForm({ entry_date: form.entry_date, amount: '', note: '', person_id: '' })
       reload()
@@ -55,6 +58,7 @@ export default function BooksBalance() {
   const lineText = ({ entry: e }) => {
     if (e.kind === 'balance_set') return 'Balance written'
     if (e.kind === 'money_in') return `Money put in by ${nameOf(e.person_id) || '—'}`
+    if (e.kind === 'profit') return 'Profit'
     if (e.kind === 'balance_out') return `Taken out${e.person_id ? ` by ${nameOf(e.person_id)}` : ''}`
     return `Expense: ${e.title}`
   }
@@ -73,10 +77,10 @@ export default function BooksBalance() {
       </div>
 
       <section className={`${lcard} space-y-3 p-4`}>
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1" role="tablist">
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-neutral-100 p-1" role="tablist">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setMsg(null) }}
-              className={`h-10 rounded-lg text-sm font-semibold ${tab === k ? 'bg-white shadow' : 'text-neutral-600'}`}>{label}</button>
+              className={`h-10 rounded-lg px-1 text-xs font-semibold sm:text-sm ${tab === k ? 'bg-white shadow' : 'text-neutral-600'}`}>{label}</button>
           ))}
         </div>
         <p className="text-xs text-neutral-500">{TABS.find(([k]) => k === tab)[2]}</p>
@@ -84,12 +88,12 @@ export default function BooksBalance() {
           <Field label={tab === 'balance_set' ? 'Balance ₹' : 'Amount ₹'}><input inputMode="decimal" className={lfield} value={form.amount} onChange={(e) => set({ amount: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0" /></Field>
           <Field label="Date"><input type="date" className={lfield} value={form.entry_date} max={dateStr()} onChange={(e) => set({ entry_date: e.target.value })} /></Field>
         </div>
-        {tab !== 'balance_set' && (
+        {(tab === 'money_in' || tab === 'balance_out') && (
           <Field label={tab === 'money_in' ? 'Who put it in?' : 'Who took it (optional)'}>
             <PersonSelect people={people} value={form.person_id} onChange={(id) => set({ person_id: id })} placeholder={tab === 'money_in' ? 'Pick a person' : 'Nobody in particular'} />
           </Field>
         )}
-        <Field label="Note (optional)"><input className={lfield} maxLength={500} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder={tab === 'balance_set' ? 'e.g. cash 4,000 + bank 11,000' : 'why'} /></Field>
+        <Field label="Note (optional)"><input className={lfield} maxLength={500} value={form.note} onChange={(e) => set({ note: e.target.value })} placeholder={tab === 'balance_set' ? 'e.g. cash 4,000 + bank 11,000' : tab === 'profit' ? 'e.g. this week\'s orders' : 'why'} /></Field>
         <Msg msg={msg} />
         <button type="button" disabled={busy || !form.amount} onClick={save} className={`${lbtnDark} w-full`}>{busy ? 'Saving…' : 'Save'}</button>
       </section>
