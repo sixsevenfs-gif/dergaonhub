@@ -7,6 +7,8 @@
 //  2. Offers and news, from Admin → App → Notifications: { campaign: <id> } with the owner's login; scheduled
 //     ones (update 078) from the database's timer: { scheduled: <id> }.
 //  3. Answers in Help & support (update 069), from a database trigger: { support_message: <id> }.
+//  5. Update 103: a cancel code for the customer { cancel_code }, the rider at the door { door_call: {kind, id} },
+//     Food Rescue waves { rescue, wave } (only phones whose app has the rescue screen).
 //  4. New orders for the Partner app (update 083), from database triggers: { partner: 'orders' | 'food_orders', id, event }.
 //     A silent, high-priority message wakes the riders' Partner apps; the app itself reads the orders and rings.
 //
@@ -417,6 +419,97 @@ async function partnerAlert(table: string, id: string, event: string) {
   }))) })
 }
 
+
+/* ---------- 5. rider issues and Food Rescue (update 103) ---------- */
+
+/** The customer phones of an order (the receiver and whoever ordered for them). */
+async function orderPhones(kind: string, id: string): Promise<{ phones: string[]; number: string }> {
+  const table = kind === 'grocery' ? 'orders' : 'food_orders'
+  const [o] = await (await db(`${table}?id=eq.${id}&select=order_number,customer_phone,ordered_by_phone`)).json()
+  if (!o) return { phones: [], number: '' }
+  return { phones: [o.customer_phone, o.ordered_by_phone].filter((p: string) => /^[0-9]{10}$/.test(p ?? '')), number: String(o.order_number) }
+}
+
+/** WhatsApp authentication template (the same one as the login code, update 101). */
+async function whatsappCode(phone: string, code: string) {
+  const name = Deno.env.get('WA_OTP_TEMPLATE')
+  if (!name || !Deno.env.get('WA_TOKEN') || !Deno.env.get('WA_PHONE_ID')) return false
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${Deno.env.get('WA_PHONE_ID')}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('WA_TOKEN')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp', to: `91${phone}`, type: 'template',
+        template: {
+          name, language: { code: Deno.env.get('WA_OTP_LANG') || 'en' },
+          components: [
+            { type: 'body', parameters: [{ type: 'text', text: code }] },
+            { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+          ],
+        },
+      }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
+// The rider asked to cancel at the door: the code goes to the customer only (app + WhatsApp), then it is wiped.
+async function cancelCode(id: string) {
+  if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const [c] = await (await db(`order_cancel_codes?id=eq.${id}&select=kind,order_id,code_plain,done`)).json()
+  if (!c || c.done || !c.code_plain) return json({ skipped: 'no code' })
+  const { phones, number } = await orderPhones(c.kind, c.order_id)
+  const link = c.kind === 'grocery' ? `${SITE}/track/${number}` : `${SITE}/food-order/${number}`
+  const note: Note = {
+    title: `Cancel order #${number}? Code ${c.code_plain}`,
+    body: `Our rider asked to cancel your order. Only if you want to cancel it, tell the rider this code: ${c.code_plain}. Don't share it otherwise.`,
+    link, kind: 'cancel_code', channel: 'orders', tag: `cancel-${number}`,
+  }
+  const targets = phones.length ? await customerTokens(`phone=in.(${phones.join(',')})`) : []
+  const push = await sendAll(targets, note)
+  let wa = 0
+  for (const p of phones) if (await whatsappCode(p, c.code_plain)) wa++
+  await db(`order_cancel_codes?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ code_plain: null }) })
+  return json({ ...push, whatsapp: wa })
+}
+
+// "Customer not answering": the rider is at the door.
+async function doorCall(kind: string, id: string) {
+  if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const { phones, number } = await orderPhones(kind, id)
+  if (!phones.length) return json({ sent: 0 })
+  const note: Note = {
+    title: '🛵 Our rider is at your door',
+    body: `Your order #${number} is here. Please answer the rider's call. They wait 10 minutes, then the order goes back.`,
+    link: kind === 'grocery' ? `${SITE}/track/${number}` : `${SITE}/food-order/${number}`,
+    kind: 'door_call', channel: 'orders', tag: `door-${number}`,
+  }
+  return json(await sendAll(await customerTokens(`phone=in.(${phones.join(',')})`), note))
+}
+
+// Food Rescue: this wave's phones (2 / 5 / 8 km, the new app only, each phone once).
+async function rescueWave(id: string, wave: number) {
+  if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const km = wave >= 3 ? 8 : wave === 2 ? 5 : 2
+  const [x] = await (await db(`food_rescues?id=eq.${id}&select=status,price,was_price,restaurant_name,items,expires_at`)).json()
+  if (!x || x.status !== 'open') return json({ skipped: 'not open' })
+  const res = await db('rpc/food_rescue_targets', { method: 'POST', body: JSON.stringify({ p_id: id, p_km: km }) })
+  const rows = res.ok ? await res.json() : []
+  const targets: Target[] = Array.isArray(rows) ? rows.map((r: any) => ({ token: r.token, platform: r.platform, env: r.env })) : []
+  const items = (x.items ?? []) as { name: string; qty: number }[]
+  const first = items[0] ? `${items[0].name}${items[0].qty > 1 ? ` ×${items[0].qty}` : ''}` : 'Fresh food'
+  const more = items.length > 1 ? ` + ${items.length - 1} more` : ''
+  const mins = Math.max(1, Math.ceil((new Date(x.expires_at).getTime() - Date.now()) / 60000))
+  const note: Note = {
+    title: `🔥 Food Rescue near you · only ${rupee(x.price)}`,
+    body: `${first}${more} from ${x.restaurant_name}, freshly made, ${rupee(x.price)} instead of ${rupee(x.was_price)}, free delivery. Only one, ${mins} min left. Tap to grab it!`,
+    link: `${SITE}/rescue/${id}`, kind: 'rescue', channel: 'offers', tag: `rescue-${id}`,
+  }
+  return json({ wave, km, ...(await sendAll(targets, note)) })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return json({})
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
@@ -426,6 +519,9 @@ Deno.serve(async (req) => {
     if (body.scheduled) return await scheduled(String(body.scheduled))
     if (body.support_message) return await supportAnswer(String(body.support_message))
     if (body.partner) return await partnerAlert(String(body.partner), String(body.id ?? ''), String(body.event ?? ''))
+    if (body.cancel_code) return await cancelCode(String(body.cancel_code))
+    if (body.door_call) return await doorCall(String(body.door_call.kind ?? ''), String(body.door_call.id ?? ''))
+    if (body.rescue) return await rescueWave(String(body.rescue), Number(body.wave ?? 1))
     return await orderUpdate(String(body.table ?? ''), String(body.id ?? ''), String(body.kind ?? ''))
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500)

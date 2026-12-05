@@ -62,6 +62,7 @@ import SupportInbox from './pages/admin/support/SupportInbox.jsx'
 import SupportTicket from './pages/admin/support/SupportTicket.jsx'
 import SupportReplies from './pages/admin/support/SupportReplies.jsx'
 import SupportReport from './pages/admin/support/SupportReport.jsx'
+import RiderIssues from './pages/admin/support/RiderIssues.jsx'
 import BooksHome from './pages/admin/books/BooksHome.jsx'
 import BooksDay from './pages/admin/books/BooksDay.jsx'
 import BooksExpenses from './pages/admin/books/BooksExpenses.jsx'
@@ -170,6 +171,7 @@ export default function App() {
           <Route path="support/:id" element={<SupportTicket />} />
           <Route path="support-replies" element={<SupportReplies />} />
           <Route path="support-report" element={<OwnerOnly><SupportReport /></OwnerOnly>} />
+          <Route path="rider-issues" element={<RiderIssues />} />
           {/* Hisaab (update 090): only while BOOKS_ON (config.js). */}
           {BOOKS_ON && (
             <>

@@ -13,6 +13,8 @@ import { fmtClock, isExpress, rupee } from '../../lib/format.js'
 import { mapsLink } from '../../lib/delivery.js'
 import { billMessage, customerMessage, messagePhone, toWa, waLink } from '../../lib/whatsapp.js'
 import { stageOf } from './stage.js'
+import IssueBox from './IssueBox.jsx'
+import { logCall } from '../../lib/riderIssues.js'
 import UpiQr from './UpiQr.jsx'
 import PayBack, { CASH_BY } from './PayBack.jsx'
 
@@ -657,7 +659,7 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
           {o.note && <p className="rounded-lg bg-black/5 px-3 py-2 text-sm">Note: {o.note}</p>}
 
           <div className="grid grid-cols-3 gap-2">
-            <a href={`tel:${o.customer_phone}`} className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold"><Phone size={16} /> Call</a>
+            <a href={`tel:${o.customer_phone}`} onClick={() => logCall('grocery', o.id)} className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold"><Phone size={16} /> Call</a>
             {o.location ? (
               <a href={mapsLink(o.location)} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-sm font-semibold"><Navigation size={16} /> Map</a>
             ) : <span />}
@@ -881,6 +883,8 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
               ))}
             </ul>
           )}
+          {/* Update 103: not answering (10 min + 3 calls) and cancel with the customer's code. */}
+          {o.status === 'confirmed' && <IssueBox kind="grocery" order={o} phone={o.customer_phone} onChanged={onChanged} />}
         </div>
       )}
     </article>

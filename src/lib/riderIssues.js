@@ -1,0 +1,96 @@
+// Rider issues and Food Rescue on the rider page (update 103): calls are logged, "Customer not answering" starts a
+// 10-minute wait, a cancel needs the code that only the customer gets, and a cancelled food order that was already
+// made becomes a Food Rescue. The database checks every rule; this file only asks.
+import { supabase as sb } from './supabase.js'
+
+const check = ({ data, error }) => {
+  if (error) throw new Error(error.message || 'Something went wrong. Please try again.')
+  return data
+}
+
+let lastPlace = null
+let lastAt = 0
+/** The phone's location if it gives one within 4 seconds (kept for a minute); null otherwise. Never blocks a step. */
+export function here() {
+  if (lastPlace && Date.now() - lastAt < 60_000) return Promise.resolve(lastPlace)
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const done = (v) => resolve(v)
+    const t = setTimeout(() => done(lastPlace), 4000)
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        clearTimeout(t)
+        lastPlace = { lat: p.coords.latitude, lng: p.coords.longitude }
+        lastAt = Date.now()
+        done(lastPlace)
+      },
+      () => {
+        clearTimeout(t)
+        done(lastPlace)
+      },
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 60_000 },
+    )
+  })
+}
+
+const at = async () => {
+  const p = await here()
+  return { p_lat: p?.lat ?? null, p_lng: p?.lng ?? null }
+}
+
+const demoState = {}
+const demo = (id) => (demoState[id] ??= { no_answer_at: null, calls: 0, wait_left: null, can_take_back: false, code_waiting: false })
+
+/** A call to the customer from the rider page (logged in the report; never blocks the call). */
+export function logCall(kind, id) {
+  if (!sb) {
+    demo(id).calls++
+    return
+  }
+  at().then((l) => sb.rpc('partner_event', { p_kind: kind, p_order_id: id, p_event: 'call', ...l })).catch(() => {})
+}
+
+/** { no_answer_at, calls, wait_left, can_take_back, code_waiting }, or null before update 103. */
+export async function issueState(kind, id) {
+  if (!sb) return { ...demo(id) }
+  const { data, error } = await sb.rpc('partner_issue_state', { p_kind: kind, p_order_id: id })
+  if (error) return /Could not find|does not exist|schema cache/i.test(error.message) ? null : { calls: 0 }
+  return data
+}
+
+export async function noAnswer(kind, id) {
+  if (!sb) {
+    Object.assign(demo(id), { no_answer_at: new Date().toISOString(), wait_left: 600 })
+    return { ...demo(id) }
+  }
+  return check(await sb.rpc('partner_no_answer', { p_kind: kind, p_order_id: id, ...(await at()) }))
+}
+
+export async function notReachable(kind, id) {
+  if (!sb) return { cancelled: true }
+  return check(await sb.rpc('partner_not_reachable', { p_kind: kind, p_order_id: id, ...(await at()) }))
+}
+
+export async function cancelStart(kind, id, reason) {
+  if (!sb) {
+    demo(id).code_waiting = true
+    return { sent: true, minutes: 10 }
+  }
+  return check(await sb.rpc('partner_cancel_start', { p_kind: kind, p_order_id: id, p_reason: reason, ...(await at()) }))
+}
+
+export async function cancelConfirm(kind, id, code) {
+  if (!sb) {
+    if (code !== '1234') throw new Error('Wrong code. Ask the customer again (demo code 1234).')
+    return { cancelled: true }
+  }
+  return check(await sb.rpc('partner_cancel_confirm', { p_kind: kind, p_order_id: id, p_code: code, ...(await at()) }))
+}
+
+/** This rider's Food Rescues of the last hours ([] before update 103). */
+export async function partnerRescues() {
+  if (!sb) return []
+  const { data, error } = await sb.rpc('partner_rescues')
+  if (error) return []
+  return data ?? []
+}

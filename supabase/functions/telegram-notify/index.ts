@@ -119,10 +119,35 @@ async function appUser(loginId: string) {
   return json({ sent, results })
 }
 
+
+// Update 103: rider issues and Food Rescue, from the delivery report (one line each, never edited).
+const EVENT_TEXT: Record<string, string> = {
+  no_answer: '📵 Customer not answering — rider waiting 10 min',
+  cancel_code_sent: '🔐 Cancel code sent to the customer',
+  cancelled_by_customer: '❌ Cancelled by the customer (code confirmed)',
+  not_reachable: '🚫 Customer not reachable — order taken back',
+  rescue_started: '🔥 Food Rescue started (15 min)',
+  rescue_taken: '✅ Food Rescue taken',
+  rescue_expired: '⌛ Food Rescue ended, nobody took it — rider may keep the food',
+}
+async function deliveryEvent(id: string) {
+  if (!/^[0-9]+$/.test(id)) return json({ error: 'bad request' }, 400)
+  const [e] = await rows(`delivery_events?id=eq.${id}&select=*`)
+  if (!e) return json({ error: 'not found' }, 404)
+  const esc = (t: string) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const time = new Date(e.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+  const map = e.lat != null && e.lng != null ? `\n📍 https://maps.google.com/?q=${e.lat},${e.lng}` : ''
+  const text = `${EVENT_TEXT[e.event] ?? esc(e.event)}\n<b>${esc(e.order_number)}</b> (${e.kind}) · ${esc(e.rider_name || 'Rider')} · ${time}` +
+    (e.note ? `\n${esc(e.note)}` : '') + map
+  await sendAll(text)
+  return json({ sent: true })
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   try {
-    const { order_id, food_order_id, kind, ticket_id, message_id, login_id } = await req.json()
+    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id } = await req.json()
+    if (kind === 'delivery_event') return await deliveryEvent(String(event_id ?? ''))
     if (kind === 'support_new') return await support(kind, String(ticket_id ?? ''))
     if (kind === 'support_reply') return await support(kind, String(message_id ?? ''))
     if (kind === 'app_user') return await appUser(String(login_id ?? ''))

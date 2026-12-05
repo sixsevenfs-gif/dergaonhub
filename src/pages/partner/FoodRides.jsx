@@ -8,6 +8,9 @@ import { rupee } from '../../lib/format.js'
 import { partnerFoodOrders, partnerFoodStep } from '../../lib/foodAdmin.js'
 import { partnerAppTook } from '../../lib/partnerApp.js'
 import UpiQr from './UpiQr.jsx'
+import IssueBox from './IssueBox.jsx'
+import RescuePanel from './RescuePanel.jsx'
+import { logCall } from '../../lib/riderIssues.js'
 
 // Jholzo Food on the rider page (update 073). A new food order rings every rider (the Partner app rings like a
 // call); the first rider to take it does four things:
@@ -66,7 +69,12 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
     onCounts?.({ fresh: f, mine: m })
   }, [counts, onCounts])
   if (!fresh.length && !mine.length && !done.length) {
-    return standalone && rides ? <p className={`${card} mt-4 p-8 text-center text-muted`}>No food orders right now. A new one rings and shows up here.</p> : null
+    return standalone && rides ? (
+      <>
+        <RescuePanel pulse={pulse} />
+        <p className={`${card} mt-4 p-8 text-center text-muted`}>No food orders right now. A new one rings and shows up here.</p>
+      </>
+    ) : null
   }
 
   async function go(o, step, after = '') {
@@ -97,14 +105,18 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
         </h2>
         {done.length > 0 && <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Trophy size={14} /> {done.length} done today</span>}
       </div>
+      <RescuePanel pulse={pulse} />
       {msg && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{msg}</p>}
       {cheer && <p className="rounded-2xl bg-emerald-600 p-3 text-center text-sm font-bold text-white shadow-lg">{cheer}</p>}
       {fresh.map((o) => (
         <NewOrder key={o.id} o={o} busy={busy === o.id} onTake={() => go(o, 'take', `${o.no} is yours. Call ${o.restaurant} now.`)} />
       ))}
       {mine.map((o) => (
-        <Trip key={o.id} o={o} store={store} busy={busy === o.id}
-          onStep={(s) => go(o, s, s === 'delivered' ? `Delivered ${o.no}! Great job 🎉` : '')} />
+        <div key={o.id}>
+          <Trip o={o} store={store} busy={busy === o.id}
+            onStep={(s) => go(o, s, s === 'delivered' ? `Delivered ${o.no}! Great job 🎉` : '')} />
+          {['placed', 'confirmed', 'picked'].includes(o.status) && <IssueBox kind="food" order={o} phone={o.phone} tone="red" onChanged={reload} />}
+        </div>
       ))}
       {done.length > 0 && <DoneToday rides={done} />}
     </section>
@@ -286,7 +298,7 @@ function Trip({ o, store, busy, onStep }) {
               <p className="flex items-center gap-1.5 text-sm font-bold"><MapPin size={15} className="text-emerald-700" /> Deliver to · {o.name}</p>
               <p className="mt-0.5 text-xs text-ink/75">{o.address}{o.area ? `, ${o.area}` : ''}{o.distance_km ? ` · ${Number(o.distance_km).toFixed(1)} km` : ''}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <a href={`tel:+91${o.phone}`} className="flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold shadow-sm"><Phone size={14} /> Call</a>
+                <a href={`tel:+91${o.phone}`} onClick={() => logCall('food', o.id)} className="flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold shadow-sm"><Phone size={14} /> Call</a>
                 {dropMap && <a href={dropMap} target="_blank" rel="noreferrer" className="flex h-9 items-center gap-1 rounded-full bg-white px-3 text-xs font-semibold shadow-sm"><Navigation size={14} /> Directions</a>}
               </div>
               <div className="mt-3 flex items-center justify-between rounded-xl bg-white p-3 shadow-sm">

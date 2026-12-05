@@ -60,6 +60,7 @@ const NAV = {
     ['/admin/complaints', 'Website complaints', 'openComplaints', MessageSquareWarning],
     ['/admin/support-replies', 'Quick replies', null, MessageSquareText],
     ['/admin/support-report', 'Report', null, BarChart3],
+    ['/admin/rider-issues', 'Rider issues', null, Bike],
   ],
   books: [
     ['/admin/books', 'Home', null, BookOpen],
