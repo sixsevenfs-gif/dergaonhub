@@ -52,12 +52,8 @@ export const POLICIES = {
           'Fresh stock, packed at our store in Dergaon and delivered by our own team.',
           'Cash on delivery or UPI, whichever is easier for you.',
         ]} />
-        <H>Who we are</H>
-        <P>
-          {showGroup(store)
-            ? <>{LEGAL.BRAND} is part of {LEGAL.COMPANY}, founded by co-founders Pinku Chetry and Dijendra Mallah.</>
-            : <>{LEGAL.BRAND} was started by Pinku Chetry, and today a small team right here in Dergaon picks, packs and delivers every order.</>}
-        </P>
+        <H>Founder</H>
+        <P>{LEGAL.BRAND} was started by Pinku Chetry from Dergaon, and today a small team right here in Dergaon picks, packs and delivers every order.</P>
         <H>Our vision</H>
         <P>
           Dergaon is home for one of us. We want to do our part, in whatever way we can, to help Dergaon grow

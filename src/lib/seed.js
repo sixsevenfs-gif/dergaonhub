@@ -120,7 +120,7 @@ export function makeSeed() {
   const pid = (name, size) => products.find((p) => p.name === name && p.size === size)
 
   const store = {
-    name: 'Jholzo Dergaon', phone: '9181061864', whatsapp: '919181061864',
+    name: 'Jholzo Dergaon', phone: '9101505612', whatsapp: '919531057743',
     open_time: '08:00', close_time: '21:00', cutoff_time: '18:00', slot_start: '17:00', slot_end: '20:00',
     min_order: 0, delivery_area: ['Dergaon Bazaar', 'Dergaon Town'], paused: false,
     // Evening delivery: ₹40 below ₹99, ₹11 up to ₹298, FREE from ₹299 (see eveningFee).

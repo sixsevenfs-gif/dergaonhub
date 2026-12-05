@@ -82,7 +82,7 @@ export default function LaunchCountdown() {
   const when = new Date(LAUNCH)
   const day = when.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' })
   const time = when.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }).toUpperCase()
-  const remind = `https://wa.me/919181061864?text=${encodeURIComponent('Hi Jholzo! Please remind me when you open.')}`
+  const remind = `https://wa.me/919531057743?text=${encodeURIComponent('Hi Jholzo! Please remind me when you open.')}`
 
   return (
     <div className="fixed inset-0 z-[60] overflow-hidden bg-[radial-gradient(1100px_700px_at_50%_35%,#1C4A2C_0%,#0F2A19_55%,#08170E_100%)] text-white">
