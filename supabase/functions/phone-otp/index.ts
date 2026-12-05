@@ -17,6 +17,10 @@
 //   REVIEW_PHONE and REVIEW_OTP are set, that one number logs in with that code and no SMS is sent.
 //   Set them only while the app is in review:  npx supabase secrets unset REVIEW_PHONE REVIEW_OTP
 // Owner login (update 095): each successful check also writes the time (verified_at), so Admin can tell a fresh OTP.
+// WhatsApp OTP (update 101): { action: 'send', phone, channel: 'whatsapp' } sends the code with the approved WhatsApp
+//   "Authentication" template named in WA_OTP_TEMPLATE (language WA_OTP_LANG, default 'en'), through the same WA_TOKEN /
+//   WA_PHONE_ID as the order messages. The code is ours: 4 digits, kept as a hash, 10 minutes, 5 tries, used once.
+//   While WA_OTP_TEMPLATE is set, every send reply says whatsapp: true, so the apps show the WhatsApp button.
 //   The review number must never be the owner's number.
 import { createClient } from 'npm:@supabase/supabase-js@2.75.0'
 
@@ -127,10 +131,46 @@ async function sendFailed(db: Db, reason: string) {
   return off
 }
 
+
+// WhatsApp OTP (update 101) ---------------------------------------------------------------------------------
+const waOtpReady = () => !!Deno.env.get('WA_OTP_TEMPLATE') && !!Deno.env.get('WA_TOKEN') && !!Deno.env.get('WA_PHONE_ID')
+
+async function sha256(text: string) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Sends the code with the WhatsApp authentication template (body {{1}} = code, "Copy code" button = code). */
+async function sendWhatsAppCode(phone: string, code: string): Promise<{ ok: boolean; why: string }> {
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${Deno.env.get('WA_PHONE_ID')}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${Deno.env.get('WA_TOKEN')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: `91${phone}`,
+        type: 'template',
+        template: {
+          name: Deno.env.get('WA_OTP_TEMPLATE'),
+          language: { code: Deno.env.get('WA_OTP_LANG') || 'en' },
+          components: [
+            { type: 'body', parameters: [{ type: 'text', text: code }] },
+            { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
+          ],
+        },
+      }),
+    })
+    if (res.ok) return { ok: true, why: '' }
+    return { ok: false, why: (await res.text()).slice(0, 300) }
+  } catch (e) {
+    return { ok: false, why: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   try {
-    const { action, phone, code } = await req.json()
+    const { action, phone, code, channel } = await req.json()
     if (!/^[6-9][0-9]{9}$/.test(String(phone ?? ''))) return json({ error: 'Enter a valid 10-digit mobile number.' }, 400)
 
     const url = Deno.env.get('SUPABASE_URL')!
@@ -158,6 +198,17 @@ Deno.serve(async (req) => {
       // OTP switched itself off earlier (service down): let the customer through without an SMS.
       const { data: store } = await db.from('store_settings').select('otp_required').eq('id', 1).maybeSingle()
       if (store && !store.otp_required) return json({ skip: true })
+      if (channel === 'whatsapp') {
+        if (!waOtpReady()) return json({ error: 'WhatsApp code is not available right now. Please use SMS.' }, 400)
+        const otp = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0')
+        const sent = await sendWhatsAppCode(phone, otp)
+        if (!sent.ok) {
+          console.error('WhatsApp OTP failed:', sent.why)
+          return json({ error: 'Could not send the code on WhatsApp. Please use SMS.' }, 502)
+        }
+        await db.from('otp_requests').insert({ user_id: userId, phone, channel: 'whatsapp', verification_id: `wa:${await sha256(`${otp}|${phone}|${userId}`)}` })
+        return json({ sent: true, channel: 'whatsapp', timeout: 30, whatsapp: true })
+      }
       let body: Record<string, any> = {}
       let verificationId: unknown
       try {
@@ -180,15 +231,29 @@ Deno.serve(async (req) => {
       }
       await db.from('otp_requests').insert({ user_id: userId, phone, verification_id: String(verificationId) })
       await creditUsed(db)
-      return json({ sent: true, timeout: Number(body?.data?.timeout) || (useMsg91() ? 30 : 60) })
+      return json({ sent: true, timeout: Number(body?.data?.timeout) || (useMsg91() ? 30 : 60), whatsapp: waOtpReady() })
     }
 
     if (action === 'verify') {
       if (!/^[0-9]{4,8}$/.test(String(code ?? ''))) return json({ error: 'Enter the OTP from the SMS.' }, 400)
-      const { data: last } = await db.from('otp_requests').select('verification_id')
+      const { data: last } = await db.from('otp_requests').select('*')
         .eq('user_id', userId).eq('phone', phone).gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString())
         .order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (!last) return json({ error: 'The OTP has expired. Please send a new one.' }, 400)
+      // Our own WhatsApp code (update 101): 10 minutes, 5 tries, used once.
+      if (String(last.verification_id).startsWith('wa:')) {
+        if (Date.now() - new Date(last.created_at).getTime() > 10 * 60_000) return json({ error: 'The OTP has expired. Please send a new one.' }, 400)
+        if ((last.tries ?? 0) >= 5) return json({ error: 'Too many wrong tries. Please send a new code.' }, 400)
+        const good = last.verification_id === `wa:${await sha256(`${String(code)}|${phone}|${userId}`)}`
+        if (!good) {
+          await db.from('otp_requests').update({ tries: (last.tries ?? 0) + 1 }).eq('id', last.id)
+          return json({ verified: false, error: 'Wrong OTP. Please check and try again.' }, 400)
+        }
+        await db.from('otp_requests').update({ verification_id: 'used', tries: 99 }).eq('id', last.id)
+        await db.from('verified_phones').upsert({ user_id: userId, phone, verified_at: new Date().toISOString() })
+        return json({ verified: true })
+      }
+      if (last.verification_id === 'used') return json({ error: 'This code was used already. Please send a new one.' }, 400)
       if (last.verification_id === 'review' && isReview(phone)) {
         if (!reviewCodeOk(code)) return json({ verified: false, error: 'Wrong OTP. Please check and try again.' }, 400)
         await db.from('verified_phones').upsert({ user_id: userId, phone, verified_at: new Date().toISOString() })

@@ -5,7 +5,7 @@ import { lbtnDanger, lbtnOutline, lcard, lfield } from '../../../components/ui.j
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
 import { fmtDateTime, timeAgo } from '../../../lib/format.js'
-import { SHOWS, appUsers, deleteInstalls, deviceName, listInstalls, markInstalls, setCountFrom, setTelegramNewUsers } from '../../../lib/appUsers.js'
+import { SHOWS, appUsers, partnerCrashes, deleteInstalls, deviceName, listInstalls, markInstalls, setCountFrom, setTelegramNewUsers } from '../../../lib/appUsers.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import AppHeader from './AppHeader.jsx'
 
@@ -175,7 +175,32 @@ export default function AdminAppUsers() {
           </ul>
         )}
       </div>
+      <PartnerCrashes />
     </div>
+  )
+}
+
+// Partner app 1.3 sends a note when it crashes: which phone, which version, and the error, to find the real cause.
+function PartnerCrashes() {
+  const { data: list } = useData(partnerCrashes)
+  const [open, setOpen] = useState(null)
+  if (!list?.length) return null
+  return (
+    <section className={`${lcard} p-4`}>
+      <h2 className="font-bold">Partner app crashes · last {list.length}</h2>
+      <p className="text-sm text-neutral-500">Sent by the Partner app (1.3 and later) the next time it opens after closing by itself.</p>
+      <ul className="mt-2 divide-y divide-neutral-100 text-sm">
+        {list.map((c) => (
+          <li key={c.id} className="py-2">
+            <button type="button" onClick={() => setOpen(open === c.id ? null : c.id)} className="w-full text-left">
+              <span className="font-semibold">{fmtDateTime(c.at)}</span> · {c.device} · {c.app_version}{c.rider ? ` · ${c.rider}` : ''}
+              <span className="block truncate text-xs text-neutral-500">{c.error.split('\n')[0]}</span>
+            </button>
+            {open === c.id && <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-2 text-[11px]">{c.error}</pre>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

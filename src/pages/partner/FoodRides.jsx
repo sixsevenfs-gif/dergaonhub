@@ -33,15 +33,21 @@ const itemCount = (o) => o.items.reduce((s, i) => s + i.qty, 0)
 const dishText = (i) => `${i.name}${i.variant ? ` (${i.variant})` : ''}`
 const PAID_WORD = { daily: 'every day', weekly: 'every week' }
 
-export default function FoodRides({ store = {} }) {
+// pulse: bumped by the rider page when its 5-second check sees any change (update 100), so a step done on another
+// phone (same account) shows here within seconds. onCounts: new and own trips, for the Food tab's badge.
+// standalone: the Food tab, which shows a line even when there is nothing.
+export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone = false }) {
   const { data: rides, reload } = useData(partnerFoodOrders)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [cheer, setCheer] = useState('')
   const [, tick] = useState(0)
   useEffect(() => {
-    // New orders every 15 seconds (the Partner app also asks at once when it rang), the clocks every 20.
-    const t = setInterval(() => { if (document.visibilityState === 'visible') reload() }, 15_000)
+    if (pulse > 0) reload()
+  }, [pulse, reload])
+  useEffect(() => {
+    // A full load every minute anyway (the 5-second check normally does it sooner), the clocks every 20 seconds.
+    const t = setInterval(() => { if (document.visibilityState === 'visible') reload() }, 60_000)
     const c = setInterval(() => tick((n) => n + 1), 20_000)
     window.addEventListener('focus', reload)
     return () => {
@@ -50,12 +56,18 @@ export default function FoodRides({ store = {} }) {
       window.removeEventListener('focus', reload)
     }
   }, [reload])
-  if (!rides?.length) return null
 
-  const fresh = rides.filter((o) => !o.mine && !o.rider_id && (o.status === 'placed' || o.status === 'confirmed'))
-  const mine = rides.filter((o) => o.mine && o.status !== 'delivered')
-  const done = rides.filter((o) => o.status === 'delivered' && o.mine)
-  if (!fresh.length && !mine.length && !done.length) return null
+  const fresh = (rides ?? []).filter((o) => !o.mine && !o.rider_id && (o.status === 'placed' || o.status === 'confirmed'))
+  const mine = (rides ?? []).filter((o) => o.mine && o.status !== 'delivered' && o.status !== 'cancelled')
+  const done = (rides ?? []).filter((o) => o.status === 'delivered' && o.mine)
+  const counts = `${fresh.length}|${mine.length}`
+  useEffect(() => {
+    const [f, m] = counts.split('|').map(Number)
+    onCounts?.({ fresh: f, mine: m })
+  }, [counts, onCounts])
+  if (!fresh.length && !mine.length && !done.length) {
+    return standalone && rides ? <p className={`${card} mt-4 p-8 text-center text-muted`}>No food orders right now. A new one rings and shows up here.</p> : null
+  }
 
   async function go(o, step, after = '') {
     setBusy(o.id)
@@ -69,7 +81,7 @@ export default function FoodRides({ store = {} }) {
         setTimeout(() => setCheer(''), 3500)
       }
     } catch (e) {
-      setMsg(e.message)
+      setMsg(/cancelled|has this order|already/i.test(e.message) ? `${e.message} The list is updated.` : e.message)
     } finally {
       setBusy('')
       reload()

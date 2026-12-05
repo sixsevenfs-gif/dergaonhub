@@ -1245,7 +1245,11 @@ export async function partnerSignIn(email, password) {
 
 // The rider page's fingerprint: the short list the Partner app also checks (update 052). Before 052 there is
 // nothing small to check, so it changes every time and the page reloads as it used to.
-export async function partnerCheck() {
+// Update 100: a fingerprint of every order's step (grocery and food), so a step done on one phone shows on the
+// others within seconds. Before 100: the short list of new orders (partner_alerts), as before.
+export async function partnerCheck(date) {
+  const pulse = await sb.rpc('partner_pulse', { p_date: date ?? null })
+  if (!pulse.error) return String(pulse.data ?? '')
   const res = await sb.rpc('partner_alerts')
   if (missingFunction(res.error)) return String(Date.now())
   return JSON.stringify(check(res))

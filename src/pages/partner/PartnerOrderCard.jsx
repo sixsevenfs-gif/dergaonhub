@@ -474,9 +474,45 @@ export function MessageButton({ order, store, kind, auto, before, label, icon: I
   )
 }
 
+// Placed → Shopping → On the way → Delivered, with the time of each step and who did it, so every phone (and every
+// rider) can see at a glance where the order is.
+const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')
+function StepTrail({ o }) {
+  const steps = [
+    ['Placed', o.created_at, true],
+    // Shopping starts when a rider has the order (an open order nobody took is not being shopped yet).
+    ['Shopping', o.assigned_at || o.confirmed_at, !!(o.rider_id || o.assigned_at || o.dispatch || o.status === 'completed')],
+    ['On the way', o.left_at || o.dispatched_at, !!(o.left_at || o.dispatch || o.status === 'completed')],
+    ['Delivered', o.completed_at, o.status === 'completed'],
+  ]
+  const at = steps.reduce((n, s, i) => (s[2] ? i : n), 0)
+  return (
+    <div className="mt-2">
+      <ol className="flex items-start gap-1">
+        {steps.map(([label, time, on], i) => (
+          <li key={label} className="flex min-w-0 flex-1 flex-col items-center text-center">
+            <div className="flex w-full items-center">
+              <span className={`h-0.5 flex-1 ${i === 0 ? 'opacity-0' : on ? 'bg-brand' : 'bg-line'}`} />
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${on ? 'bg-brand text-white' : 'border border-line bg-white text-muted'} ${i === at && o.status !== 'completed' ? 'ring-4 ring-brand/20' : ''}`}>{on ? '✓' : i + 1}</span>
+              <span className={`h-0.5 flex-1 ${i === steps.length - 1 ? 'opacity-0' : steps[i + 1][2] ? 'bg-brand' : 'bg-line'}`} />
+            </div>
+            <span className={`mt-0.5 text-[10px] font-semibold leading-tight ${on ? 'text-ink' : 'text-muted'}`}>{label}</span>
+            {on && time && <span className="text-[10px] leading-tight text-muted">{hm(time)}</span>}
+          </li>
+        ))}
+      </ol>
+      {(o.rider_name && o.status !== 'placed') && (
+        <p className="mt-1 text-center text-[11px] text-muted">
+          {o.status === 'completed' ? 'Delivered by ' : 'With '}<b className="text-ink">{o.rider_name}</b>
+        </p>
+      )}
+    </div>
+  )
+}
+
 // A rider sees only the orders the order desk assigned to them; the owner sees every order with its
 // rider (updates 032, 033). Riders confirm new orders only when the owner allows it in Settings.
-export default function PartnerOrderCard({ order: o, store, isAdmin, userId, auto, date, balance, riderName }) {
+export default function PartnerOrderCard({ order: o, store, isAdmin, userId, auto, date, balance, riderName, onChanged }) {
   const stage = stageOf(o)
   const mayConfirm = isAdmin || !!store.riders_confirm
   const done = stage === 'done'
@@ -529,8 +565,15 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
     setError('')
     try {
       await fn()
+      onChanged?.()
     } catch (err) {
-      setError(err.message)
+      // Another phone on the same account did it first: say so and show the order as it is now.
+      if (/only confirmed orders|already|not found/i.test(err.message)) {
+        setError('Already done on another phone. The list is updated.')
+        onChanged?.()
+      } else {
+        setError(err.message)
+      }
     }
   }
 
@@ -564,6 +607,7 @@ export default function PartnerOrderCard({ order: o, store, isAdmin, userId, aut
             #{o.order_number}{o.distance_km != null ? ` · ${o.distance_km} km away` : ''}
             {isAdmin && !done && <> · {o.rider_id ? <>🛵 <b className="text-ink">{o.rider_name || 'Rider'}</b></> : 'No rider'}</>}
           </p>
+          <StepTrail o={o} />
           {o.gift_wrap && (
             <p className="mt-1 w-fit rounded-full bg-pink-100 px-2 py-0.5 text-xs font-bold text-pink-800">🎁 GIFT PACK · wrap it as a gift</p>
           )}

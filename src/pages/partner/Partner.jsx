@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BellRing, Check, ChevronDown, HandCoins, LogOut, RefreshCw, ShoppingBasket, Undo2 } from 'lucide-react'
+import { BellRing, Check, ChevronDown, HandCoins, LogOut, RefreshCw, ShoppingBasket, Undo2, UtensilsCrossed } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
 import PartnerLogin from './PartnerLogin.jsx'
 import PartnerOrderCard from './PartnerOrderCard.jsx'
@@ -144,16 +144,27 @@ function PartnerRun({ session }) {
   const { data: money, reload: reloadMoney } = useData(() => riderDayMoney(date), [date])
   const [showList, setShowList] = useState(false)
   const [moneyError, setMoneyError] = useState('')
+  // Grocery | Food, like the customer app. Remembered on this phone.
+  const [tab, setTabState] = useState(() => {
+    try { return localStorage.getItem('partner_tab') === 'food' ? 'food' : 'grocery' } catch { return 'grocery' }
+  })
+  const setTab = (t) => {
+    setTabState(t)
+    try { localStorage.setItem('partner_tab', t) } catch { /* private mode */ }
+  }
+  const [pulse, setPulse] = useState(0)
+  const [foodCount, setFoodCount] = useState({ fresh: 0, mine: 0 })
 
-  // New orders come in while the rider is out: a small check every 10 seconds (the Partner app's short list) and
-  // when the page comes back to the front; the day's orders and money load again only when it changed, and at
-  // least every 5 minutes.
-  useLiveCheck(partnerCheck, () => {
+  // Update 100: a tiny fingerprint of every order's step (grocery and food) every 5 seconds and when the page comes
+  // back to the front. When it changes (a new order, or another phone on the same account tapped "On the way" or
+  // "Delivered"), the orders load again, so every phone shows the same thing within seconds.
+  useLiveCheck(() => partnerCheck(date), () => {
     reload()
     reloadMoney()
-  }, { every: 10000, fullEvery: 5 * 60000, key: date })
+    setPulse((n) => n + 1)
+  }, { every: 5000, fullEvery: 2 * 60000, key: date })
 
-  const all = (orders ?? []).slice().sort((a, b) => ORDER[stageOf(a)] - ORDER[stageOf(b)])
+  const all = (orders ?? []).filter((o) => o.status !== 'cancelled').sort((a, b) => ORDER[stageOf(a)] - ORDER[stageOf(b)])
   // A rider: only the orders assigned to them (updates 032, 033). The owner: every order.
   const rider = session.role === 'rider'
   const buying = store?.riders_buy !== false
@@ -189,122 +200,145 @@ function PartnerRun({ session }) {
   const today = dateStr()
   const days = [[today, 'Today'], [addDays(today, 1), 'Tomorrow']]
 
+  // Grocery orders in the order of the work: new ones nobody took, to shop and pack, on the way, delivered.
+  const groups = [
+    ['open', 'New · nobody going yet', 'text-brand', list.filter(isOpen)],
+    ['new', 'Waiting to be confirmed', 'text-amber-700', mine.filter((o) => stageOf(o) === 'new')],
+    ['ready', 'To shop and pack', 'text-ink', mine.filter((o) => stageOf(o) === 'ready')],
+    ['moving', 'On the way', 'text-sky-700', mine.filter((o) => ['on_the_way', 'arriving'].includes(stageOf(o)))],
+    ['done', 'Delivered', 'text-emerald-700', mine.filter((o) => stageOf(o) === 'done')],
+  ].filter((g) => g[3].length)
+  const groceryBadge = list.filter((o) => isOpen(o) || (o.status !== 'completed')).length
+  const foodBadge = foodCount.fresh + foodCount.mine
+
   return (
     <main className="mx-auto min-h-screen max-w-md px-4 pb-16 pt-4 font-ui">
       <header className="flex h-12 items-center justify-between">
         <Wordmark />
         <div className="flex items-center gap-1">
           <span className="rounded-md bg-brand px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-white">Partner</span>
+          <button type="button" aria-label="Refresh" onClick={() => { reload(); reloadMoney(); setPulse((n) => n + 1) }} className="flex h-11 w-10 items-center justify-center text-muted active:rotate-180 active:transition-transform"><RefreshCw size={18} /></button>
           {!DEMO_MODE && (
             <button type="button" aria-label="Log out" title={session.email} onClick={adminSignOut} className="flex h-11 w-10 items-center justify-center text-muted"><LogOut size={20} /></button>
           )}
         </div>
       </header>
 
-      <div className="mt-4 flex items-center gap-2">
-        <div className="flex flex-1 rounded-full bg-mint p-1">
-          {days.map(([d, label]) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDate(d)}
-              className={`h-10 flex-1 rounded-full text-sm font-semibold transition-all ${
-                date === d ? 'bg-brand text-white shadow-sm' : 'text-ink/70'
-              }`}
-            >
-              {label}
+      {/* Grocery | Food, each with how many orders need someone. */}
+      <nav className="sticky top-0 z-20 -mx-4 mt-2 bg-[var(--color-page,#f6f7f5)]/95 px-4 py-2 backdrop-blur" role="tablist">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-mint p-1">
+          {[['grocery', 'Grocery', ShoppingBasket, groceryBadge, 'bg-brand'], ['food', 'Food', UtensilsCrossed, foodBadge, 'bg-red-600']].map(([k, label, Icon, n, on]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`relative flex h-12 items-center justify-center gap-2 rounded-xl text-[15px] font-bold transition-all ${tab === k ? `${on} text-white shadow` : 'text-ink/70'}`}>
+              <Icon size={18} /> {label}
+              {n > 0 && (
+                <span className={`min-w-6 rounded-full px-1.5 text-center text-xs font-black leading-6 ${tab === k ? 'bg-white text-ink' : k === 'food' ? 'bg-red-600 text-white' : 'bg-brand text-white'}`}>{n}</span>
+              )}
             </button>
           ))}
         </div>
-        <button type="button" aria-label="Refresh" onClick={reload} className="flex h-12 w-12 items-center justify-center rounded-full border border-line text-muted active:rotate-180 active:transition-transform"><RefreshCw size={18} /></button>
+      </nav>
+
+      {/* Jholzo Food (update 064): restaurant orders to pick up and deliver now. Kept mounted so its count stays live. */}
+      <div className={tab === 'food' ? '' : 'hidden'}>
+        <FoodRides store={store ?? {}} pulse={pulse} onCounts={setFoodCount} standalone />
       </div>
 
-      {/* Jholzo Food (update 064): restaurant orders to pick up and deliver now. */}
-      {date === today && <FoodRides store={store ?? {}} />}
-
-      <section className="mt-4 grid grid-cols-3 gap-2 text-center">
-        {[[left.length, 'To deliver'], [delivered, 'Delivered'], cash > 0 ? [rupee(cash), 'Cash to collect'] : [rupee(inHand), 'Cash collected']].map(([n, label]) => (
-          <div key={label} className={`${card} px-2 py-3`}>
-            <div className="text-xl font-semibold leading-none">{n}</div>
-            <div className="mt-1 text-[11px] text-muted">{label}</div>
-            {label === 'Cash to collect' && inHand > 0 && <div className="mt-0.5 text-[10px] text-emerald-700">{rupee(inHand)} collected</div>}
+      {tab === 'grocery' && (
+        <>
+          <div className="mt-2 flex rounded-full bg-mint p-1">
+            {days.map(([d, label]) => (
+              <button key={d} type="button" onClick={() => setDate(d)}
+                className={`h-10 flex-1 rounded-full text-sm font-semibold transition-all ${date === d ? 'bg-brand text-white shadow-sm' : 'text-ink/70'}`}>
+                {label}
+              </button>
+            ))}
           </div>
-        ))}
-      </section>
 
-      {/* Riders buy at the shop (Settings, update 048): a rider always sees their money card (₹0 until a delivery);
-          the owner sees every rider. Off (missing before 048 = on): the owner buys, no money card. */}
-      {buying && Array.isArray(money) && (rider ? (
-        <GiveBack
-          money={money.find((r) => r.rider_id === session.userId) ?? { name: 'Rider', delivered: 0, cash: 0, shop: 0, returned: 0, earlier: 0, to_return: 0 }}
-          date={date} store={store ?? {}} onError={setMoneyError}
-        />
-      ) : (
-        <RidersMoney rows={money} date={date} />
-      ))}
-      {moneyError && <p className="mt-2 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{moneyError}</p>}
-
-      {shopping.length > 0 && (
-        <section className={`${card} mt-3 overflow-hidden`}>
-          <button type="button" onClick={() => setShowList(!showList)} className="flex w-full items-center gap-3 p-4 text-left">
-            <ShoppingBasket size={20} className="text-brand" />
-            <span className="flex-1 font-semibold">Shopping list · {shopping.length} items</span>
-            {priced && <span className="font-semibold">{rupee(shopTotal)}</span>}
-            <ChevronDown size={20} className={`text-muted transition-transform ${showList ? 'rotate-180' : ''}`} />
-          </button>
-          {showList && (
-            <ul className="divide-y divide-line/60 border-t border-line px-4 text-sm">
-              {shopping.map((s) => (
-                <li key={s.key} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="flex-1">
-                    {s.name}
-                    {s.unit != null && (
-                      <span className={`block text-xs font-semibold ${s.atMrp ? 'text-amber-700' : 'text-emerald-700'}`}>
-                        {s.atMrp ? 'MRP ' : s.sabzi ? 'Pay sabzi supplier ' : 'Pay '}{rupee(s.unit)}{s.quantity > 1 ? ` × ${s.quantity} = ${rupee(s.unit * s.quantity)}` : ''}{s.atMrp ? ' · bargain, pay less' : ''}
-                      </span>
-                    )}
-                  </span>
-                  <b>×{s.quantity}</b>
-                </li>
-              ))}
-              {priced && (
-                <li className="flex justify-between py-3 text-base font-semibold"><span>{buying || !rider ? 'Total at the shop' : 'Pay the sabzi supplier'}</span><span>{rupee(shopTotal)}</span></li>
-              )}
-            </ul>
-          )}
-        </section>
-      )}
-
-      <SabziRatesButton />
-      <StockButton />
-
-      {error && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{error.message}</p>}
-
-      <section className="mt-4">
-        {rider && <h2 className="mb-2 text-sm font-semibold text-muted">Orders · {list.length}</h2>}
-        <div className="space-y-3">
-          {list.map((o) => (
-            <div key={o.id} className="space-y-3">
-              {rider && isOpen(o) && (
-                <p className="-mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold text-brand">
-                  <BellRing size={14} /> New order · nobody going yet
-                </p>
-              )}
-              <PartnerOrderCard
-                order={o} store={store ?? {}} isAdmin={session.role === 'admin'} userId={session.userId} auto={!!store?.whatsapp_auto}
-                date={date} balance={buying && Array.isArray(money) ? Number(money.find((r) => r.rider_id === session.userId)?.to_return ?? 0) : null}
-                riderName={money?.find?.((r) => r.rider_id === session.userId)?.name}
-              />
-              {rider && o.rider_id === session.userId && o.status === 'confirmed' && !o.dispatch && <GiveBackOrder order={o} onDone={refresh} />}
+        <section className="mt-4 grid grid-cols-3 gap-2 text-center">
+          {[[left.length, 'To deliver'], [delivered, 'Delivered'], cash > 0 ? [rupee(cash), 'Cash to collect'] : [rupee(inHand), 'Cash collected']].map(([n, label]) => (
+            <div key={label} className={`${card} px-2 py-3`}>
+              <div className="text-xl font-semibold leading-none">{n}</div>
+              <div className="mt-1 text-[11px] text-muted">{label}</div>
+              {label === 'Cash to collect' && inHand > 0 && <div className="mt-0.5 text-[10px] text-emerald-700">{rupee(inHand)} collected</div>}
             </div>
           ))}
-          {orders && !list.length && (
-            <p className={`${card} p-8 text-center text-muted`}>
-              {rider ? 'No orders yet. A new order rings and shows up here.' : 'No orders for this day yet.'}
-            </p>
-          )}
-        </div>
-      </section>
+        </section>
+
+        {/* Riders buy at the shop (Settings, update 048): a rider always sees their money card (₹0 until a delivery);
+            the owner sees every rider. Off (missing before 048 = on): the owner buys, no money card. */}
+        {buying && Array.isArray(money) && (rider ? (
+          <GiveBack
+            money={money.find((r) => r.rider_id === session.userId) ?? { name: 'Rider', delivered: 0, cash: 0, shop: 0, returned: 0, earlier: 0, to_return: 0 }}
+            date={date} store={store ?? {}} onError={setMoneyError}
+          />
+        ) : (
+          <RidersMoney rows={money} date={date} />
+        ))}
+        {moneyError && <p className="mt-2 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{moneyError}</p>}
+
+        {shopping.length > 0 && (
+          <section className={`${card} mt-3 overflow-hidden`}>
+            <button type="button" onClick={() => setShowList(!showList)} className="flex w-full items-center gap-3 p-4 text-left">
+              <ShoppingBasket size={20} className="text-brand" />
+              <span className="flex-1 font-semibold">Shopping list · {shopping.length} items</span>
+              {priced && <span className="font-semibold">{rupee(shopTotal)}</span>}
+              <ChevronDown size={20} className={`text-muted transition-transform ${showList ? 'rotate-180' : ''}`} />
+            </button>
+            {showList && (
+              <ul className="divide-y divide-line/60 border-t border-line px-4 text-sm">
+                {shopping.map((s) => (
+                  <li key={s.key} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="flex-1">
+                      {s.name}
+                      {s.unit != null && (
+                        <span className={`block text-xs font-semibold ${s.atMrp ? 'text-amber-700' : 'text-emerald-700'}`}>
+                          {s.atMrp ? 'MRP ' : s.sabzi ? 'Pay sabzi supplier ' : 'Pay '}{rupee(s.unit)}{s.quantity > 1 ? ` × ${s.quantity} = ${rupee(s.unit * s.quantity)}` : ''}{s.atMrp ? ' · bargain, pay less' : ''}
+                        </span>
+                      )}
+                    </span>
+                    <b>×{s.quantity}</b>
+                  </li>
+                ))}
+                {priced && (
+                  <li className="flex justify-between py-3 text-base font-semibold"><span>{buying || !rider ? 'Total at the shop' : 'Pay the sabzi supplier'}</span><span>{rupee(shopTotal)}</span></li>
+                )}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <SabziRatesButton />
+        <StockButton />
+
+        {error && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{error.message}</p>}
+
+          <section className="mt-4 space-y-5">
+            {groups.map(([k, title, cls, rows]) => (
+              <div key={k} className="space-y-3">
+                <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${cls}`}>
+                  {k === 'open' && <BellRing size={15} />}{title} · {rows.length}
+                </h2>
+                {rows.map((o) => (
+                  <div key={o.id} className="space-y-3">
+                    <PartnerOrderCard
+                      order={o} store={store ?? {}} isAdmin={session.role === 'admin'} userId={session.userId} auto={!!store?.whatsapp_auto}
+                      date={date} balance={buying && Array.isArray(money) ? Number(money.find((r) => r.rider_id === session.userId)?.to_return ?? 0) : null}
+                      riderName={money?.find?.((r) => r.rider_id === session.userId)?.name} onChanged={() => { reload(); reloadMoney(); setPulse((n) => n + 1) }}
+                    />
+                    {rider && o.rider_id === session.userId && o.status === 'confirmed' && !o.dispatch && <GiveBackOrder order={o} onDone={refresh} />}
+                  </div>
+                ))}
+              </div>
+            ))}
+            {orders && !groups.length && (
+              <p className={`${card} p-8 text-center text-muted`}>
+                {rider ? 'No grocery orders yet. A new order rings and shows up here.' : 'No orders for this day yet.'}
+              </p>
+            )}
+          </section>
+        </>
+      )}
 
       {session.role === 'admin' && (
         <Link to="/admin" className="mt-8 block text-center text-sm text-muted underline">Back to admin</Link>

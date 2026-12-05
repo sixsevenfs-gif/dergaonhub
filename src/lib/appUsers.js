@@ -151,3 +151,11 @@ export async function setTelegramNewUsers(on) {
   }
   check(await sb.from('store_settings').update({ tg_app_users: on }).eq('id', 1))
 }
+
+/** Partner app crashes (update 100): the latest 30, newest first. Null before 100. */
+export async function partnerCrashes() {
+  if (!sb) return []
+  const { data, error } = await sb.rpc('admin_app_crashes')
+  if (error) return /does not exist|Could not find|schema cache|PGRST20[0-9]/i.test(error.message) ? null : []
+  return data ?? []
+}
