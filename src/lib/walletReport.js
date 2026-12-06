@@ -98,6 +98,8 @@ export function walletReport(customers, entries, orders, gifts = [], moves = [])
     })
   }
 
+  // Every customer is listed, also one with no order or money yet (a food-only customer added by number, update 113).
+  for (const c of customers) person(c.id)
   const list = [...people.entries()].filter(([id]) => byId.has(id)).map(([id, row]) => {
     const c = byId.get(id)
     const by = c?.referred_by ? byId.get(c.referred_by) : null

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ChevronDown, Gift, PackageCheck, Search, Undo2, Users, WalletMinimal } from 'lucide-react'
 import { WhatsAppIcon } from '../../components/icons.jsx'
 import { lbtnDark, lcard, lfield } from '../../components/ui.js'
-import { adminGiftAdd, adminGiftCancel, adminWalletAdjust, adminWallets } from '../../lib/store.js'
+import { adminEnsureCustomer, adminGiftAdd, adminGiftCancel, adminWalletAdjust, adminWallets } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
 import { cleanPhone, fmtDateTime, rupee, statusLabel } from '../../lib/format.js'
 import { giftMessage, moneyPush, validTill } from '../../lib/wallet.js'
@@ -308,7 +308,9 @@ function Section({ title, children, right }) {
 
 // Every customer with a delivered order: their Jholzo Money, gifts, orders, and where each rupee came from.
 export default function AdminWallet() {
-  const { data, error } = useData(adminWallets)
+  const { data, error, reload } = useData(adminWallets)
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
   const [q, setQ] = useState('')
   const [show, setShow] = useState('delivered')
   const [open, setOpen] = useState(null)
@@ -325,7 +327,8 @@ export default function AdminWallet() {
     money: customers.filter((c) => c.balance > 0),
     all: customers,
   }
-  const shown = groups[show].filter((c) =>
+  // Searching looks at every customer (a food-only customer has no delivery, so "Got a delivery" hid them).
+  const shown = (query ? customers : groups[show]).filter((c) =>
     !query || c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query) || (digits.length >= 4 && c.phone.includes(digits)),
   )
   const chip = (on) => `h-9 shrink-0 rounded-full border px-3 text-sm font-semibold ${on ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-neutral-300 bg-white'}`
@@ -363,6 +366,28 @@ export default function AdminWallet() {
         <button type="button" onClick={() => setShow('money')} className={chip(show === 'money')}>Has money ({groups.money.length})</button>
         <button type="button" onClick={() => setShow('all')} className={chip(show === 'all')}>All ({groups.all.length})</button>
       </div>
+
+      {isOwner && digits.length === 10 && !customers.some((c) => cleanPhone(c.phone) === digits) && (
+        <div className={`${lcard} space-y-2 border-dashed p-4`}>
+          <p className="text-sm"><b>{digits}</b> is not a customer yet (for example they only ordered food). Add the number to give them Jholzo Money.</p>
+          {addError && <p className="text-sm text-red-700">{addError}</p>}
+          <button type="button" disabled={adding} className={`${lbtnDark} min-h-10 text-sm`} onClick={async () => {
+            const name = window.prompt('Their name (leave empty to use the name from their last order):', '')
+            if (name === null) return
+            setAdding(true)
+            setAddError('')
+            try {
+              const id = await adminEnsureCustomer(digits, name)
+              await reload()
+              setOpen(id)
+            } catch (err) {
+              setAddError(err.message)
+            } finally {
+              setAdding(false)
+            }
+          }}>{adding ? 'Adding…' : 'Add this number'}</button>
+        </div>
+      )}
 
       <ul className="space-y-2">
         {shown.map((c) => {

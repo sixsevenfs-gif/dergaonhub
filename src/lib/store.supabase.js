@@ -1611,3 +1611,10 @@ export async function adminWalletAdjust(customerId, amount, note) {
   check(await sb.rpc('admin_wallet_adjust', { p_customer_id: customerId, p_amount: Number(amount), p_note: note ?? '' }))
   notify()
 }
+
+/** Owner (update 113): makes a customer record for this number (a food-only customer has none) and returns its id. */
+export async function adminEnsureCustomer(phone, name = '') {
+  const res = await sb.rpc('admin_ensure_customer', { p_phone: phone, p_name: name })
+  if (missingFunction(res.error)) fail('Run database update 113 first (Supabase → SQL Editor).')
+  return check(res)
+}

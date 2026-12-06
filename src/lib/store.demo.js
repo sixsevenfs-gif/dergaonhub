@@ -1900,3 +1900,16 @@ export async function verifyOtp(phone, code) {
   commit()
   return true
 }
+
+// Owner (update 113): a customer record for this number (a food-only customer has none).
+export async function adminEnsureCustomer(phone, name = '') {
+  const ph = String(phone ?? '').replace(/\D/g, '').slice(-10)
+  if (!/^[6-9]\d{9}$/.test(ph)) fail('Type a 10-digit mobile number.')
+  let c = db.customers.find((x) => x.phone === ph)
+  if (!c) {
+    c = { id: newId(), phone: ph, name: String(name ?? '').trim(), no_show_count: 0, blocked: false, created_at: now() }
+    db.customers.push(c)
+    commit()
+  }
+  return c.id
+}
