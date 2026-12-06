@@ -8,6 +8,7 @@ import { downloadCSV } from '../../lib/report.js'
 import { useData } from '../../lib/useData.js'
 import { CONFIG } from '../../config.js'
 import OfferSender from './OfferSender.jsx'
+import BlockedNumbers from './BlockedNumbers.jsx'
 import { useRole } from '../../lib/role.js'
 import { adjustWallet } from './customerActions.js'
 
@@ -67,6 +68,7 @@ export default function AdminCustomers() {
           </button>
         )}
       </div>
+      <BlockedNumbers />
       <OfferSender />
       <p className="text-sm text-neutral-600">
         After {CONFIG.NO_SHOW_LIMIT} no-shows a number can't pay cash on delivery. Blocking a number stops all its orders.
