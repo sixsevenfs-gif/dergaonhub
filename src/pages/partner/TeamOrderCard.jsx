@@ -46,6 +46,9 @@ export default function TeamOrderCard({ kind, id, number, title, subtitle, items
         </span>
       </div>
       {items && <p className="mt-1.5 line-clamp-2 text-xs text-muted">{items}</p>}
+      <p className="mt-2 rounded-lg bg-neutral-50 p-2 text-xs text-ink/80">
+        <b>{who}</b> is doing this order{stage ? <> · <b>{stage}</b></> : ''}. If you are going instead, tap Take over: it becomes yours and {who} sees it.
+      </p>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-sm font-semibold">{rupee(total)} <span className="text-xs font-normal text-muted">{payment}</span></span>
         <button type="button" disabled={busy} onClick={take}
