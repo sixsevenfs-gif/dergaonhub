@@ -68,6 +68,7 @@ const NAV = {
     ['/admin/books/balance', 'Balance', null, Landmark],
     ['/admin/books/people', 'People', null, Users],
     ['/admin/books/notes', 'Notes', null, NotebookPen],
+    ['/admin/books/deliveries', 'Deliveries', null, Bike],
     ['/admin/books/bills', 'Bills', null, CalendarClock],
   ],
   app: [

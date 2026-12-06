@@ -5,7 +5,7 @@ import Field from '../../components/Field.jsx'
 import Toggle from '../../components/Toggle.jsx'
 import LocationPicker from '../../components/LocationPicker.jsx'
 import { lbtnDanger, lbtnDark, lbtnOutline, lcard, lfield, lfieldBase } from '../../components/ui.js'
-import { adminAddRider, adminListRiders, getAutoRider, getCostRules, getPrivateSettings, getStore, resetDemo, saveCostRules, savePrivateSettings, saveStore, setAutoRider, setRiderActive } from '../../lib/store.js'
+import { adminAddRider, adminListRiders, getAutoRider, getCostRules, getStore, resetDemo, saveCostRules, saveStore, setAutoRider, setRiderActive } from '../../lib/store.js'
 import { currentPosition, deliveryRules, packagingFee, farFee } from '../../lib/delivery.js'
 import { placeName } from '../../lib/customerLocation.js'
 import { countHouses, savedHouseCount } from '../../lib/houses.js'
@@ -13,39 +13,6 @@ import { fmtTime, rupee } from '../../lib/format.js'
 import { useData } from '../../lib/useData.js'
 import { CONFIG, DEMO_MODE, LEGAL } from '../../config.js'
 import OwnerLoginCard from './OwnerLoginCard.jsx'
-
-// Orders per evening. Private: customers never see it, they only see the day their order comes.
-function EveningLimit() {
-  const { data } = useData(getPrivateSettings)
-  const [value, setValue] = useState('')
-  const [msg, setMsg] = useState('')
-  if (!data) return null
-  const save = async (e) => {
-    e.preventDefault()
-    setMsg('')
-    try {
-      await savePrivateSettings({ daily_order_cap: value || data.daily_order_cap })
-      setMsg('Saved!')
-    } catch (err) {
-      setMsg(err.message)
-    }
-  }
-  return (
-    <form onSubmit={save} className={`${lcard} space-y-2 p-4`}>
-      <h2 className="font-bold">Orders per evening <span className="ml-1 rounded bg-neutral-900 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">Private</span></h2>
-      <p className="text-sm text-neutral-500">
-        When an evening has this many orders, new orders go to the next day. Customers only see "We are facing heavy
-        traffic today, so we will deliver your order tomorrow". The number is never shown to them.
-      </p>
-      {!data.ready && !DEMO_MODE && <p className="text-xs text-orange-700">Run supabase/migrations/014_private_cap.sql first.</p>}
-      <div className="flex items-center gap-2">
-        <input type="number" min="1" value={value || data.daily_order_cap} onChange={(e) => setValue(e.target.value)} className={`${lfieldBase} h-11 w-28`} />
-        <button type="submit" className={`${lbtnDark} h-11`}>Save</button>
-        {msg && <span className={`text-sm ${msg === 'Saved!' ? 'text-green-700' : 'text-red-600'}`}>{msg}</span>}
-      </div>
-    </form>
-  )
-}
 
 // Costs of one delivered order (update 034): the rider's pay with petrol, and the bag. They are taken off
 // the profit on each order and in the daily summary. Private like the evening limit.
@@ -650,7 +617,6 @@ export default function AdminSettings() {
     <div className="space-y-4">
       <h1 className="text-2xl font-black">Settings</h1>
       <SettingsForm store={store} />
-      <EveningLimit />
       <CostsPerOrder />
       <OwnerLoginCard />
       <Riders />

@@ -435,3 +435,48 @@ export function daysLeft(date) {
   const today = new Date(`${dateStr()}T00:00:00`)
   return Math.round((new Date(`${date}T00:00:00`) - today) / 86400000)
 }
+
+/* ---------- deliveries report (update 112) ---------- */
+
+const demoDeliveries = () => {
+  const t = dateStr()
+  const rows = []
+  const people = [['p:babu', 'Babu'], ['p:sourav', 'Sourav']]
+  for (let d = 0; d < 14; d++) {
+    const day = addDays(t, -d)
+    const [key, who] = d % 5 === 3 ? people[1] : people[0]
+    for (let k = 0; k < 1 + (d % 3); k++) {
+      rows.push({ kind: k % 2 ? 'food' : 'grocery', number: `${k % 2 ? 'JF' : 'DG'}-${2000 + d * 3 + k}`, day, at: `${day}T${String(9 + k * 3).padStart(2, '0')}:15:00+05:30`,
+        total: 250 + k * 90, payment: k % 2 ? 'upi' : 'cash', cash: k % 2 ? 0 : 250 + k * 90, who_key: key, who, login: who, by_hand: d > 1 })
+    }
+  }
+  return rows
+}
+
+/** Every delivered order of these India dates with who delivered it; null before update 112. */
+export async function adminDeliveries(from, to) {
+  if (!sb) return demoDeliveries().filter((r) => r.day >= from && r.day <= to)
+  const { data, error } = await sb.rpc('admin_deliveries', { p_from: from, p_to: to })
+  if (error) {
+    if (missing(error)) return null
+    throw new Error(error.message)
+  }
+  return data ?? []
+}
+
+/** Team logins and the Hisaab person each is linked to. */
+export async function riderLinks() {
+  if (!sb) return [{ rider_id: 'r1', name: 'Babu', role: 'rider', active: true, person_id: 'p1' }, { rider_id: 'r2', name: 'Sourav', role: 'rider', active: true, person_id: null }]
+  const { data, error } = await sb.rpc('admin_rider_links')
+  if (error) {
+    if (missing(error)) return null
+    throw new Error(error.message)
+  }
+  return data ?? []
+}
+
+/** Links a login to a Hisaab person (null unlinks); returns how many earlier deliveries were ticked. */
+export async function linkRider(personId, riderId) {
+  if (!sb) return 0
+  return check(await sb.rpc('book_link_rider', { p_person: personId, p_rider: riderId })) ?? 0
+}
