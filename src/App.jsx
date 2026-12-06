@@ -108,6 +108,10 @@ export default function App() {
     <CartProvider>
       {/* Opening day: covers the customer site until LAUNCH_AT (config.js). */}
       <LaunchCountdown />
+      {/* Test copy of the site (built with VITE_STAGING=1, test database): a strip on every page so nobody mixes it up. */}
+      {import.meta.env.VITE_STAGING && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] bg-red-600 py-0.5 text-center text-[11px] font-bold uppercase tracking-wider text-white">Test site · test database · not real orders</div>
+      )}
       <Routes>
         <Route path="/" element={<HomeOrLanding />} />
         <Route path="/product/:id" element={shop(<ProductLink />)} />
