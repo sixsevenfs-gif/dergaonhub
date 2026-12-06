@@ -132,3 +132,16 @@ export async function customerAnswer(id, skip = false) {
     throw new Error(error.message)
   }
 }
+
+/* ---------- Update 108: take an order over from another team member ---------- */
+
+/** Moves the order to this login. { ok, from } */
+export async function takeOver(kind, id) {
+  if (!sb) return { ok: true, from: 'Babu' }
+  const { data, error } = await sb.rpc('partner_take_over', { p_kind: kind, p_order_id: id })
+  if (error) {
+    if (/Could not find|schema cache/i.test(error.message)) throw new Error('Run update 108 in the database first.')
+    throw new Error(error.message)
+  }
+  return data ?? { ok: true }
+}

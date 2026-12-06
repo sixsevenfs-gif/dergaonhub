@@ -113,14 +113,23 @@ async function creditUsed(db: Db) {
   }
 }
 
-// Sending failed. 3 failures within 15 minutes: switch OTP off so orders don't stop, and tell the founder.
-// Returns true when OTP is now off.
-async function sendFailed(db: Db, reason: string) {
+// A refusal about one number (sent too often, retry limit, wrong or blocked number), not the SMS account.
+const NUMBER_PROBLEM = /limit|retry|resend|wait|too many|frequent|already sent|blocked|invalid (mobile|number|phone)|mobile number|dnd/i
+
+// Sending failed. Only failures for 3 different numbers within 15 minutes switch OTP off (so orders don't stop) and
+// tell the founder. Before, any 3 failures did it: one customer tapping "Resend" 3 times (MSG91 refuses resends that
+// come too fast) turned OTP off for everyone although the account had credit. Returns true when OTP is now off.
+async function sendFailed(db: Db, reason: string, phone: string, userId: string) {
   const s = await settings(db)
   if (!s) return false
-  const recent = s.otp_failed_at && Date.now() - new Date(s.otp_failed_at).getTime() < 15 * 60_000
-  const failures = (recent ? s.otp_failures : 0) + 1
-  const off = failures >= 3
+  if (NUMBER_PROBLEM.test(reason)) return false
+  // Remember this failure (not a code: verify skips these rows), then count the different numbers that failed.
+  await db.from('otp_requests').insert({ user_id: userId, phone, verification_id: 'failed' })
+  const since = new Date(Date.now() - 15 * 60_000).toISOString()
+  const { data: rows } = await db.from('otp_requests').select('phone').eq('verification_id', 'failed').gte('created_at', since)
+  const numbers = new Set((rows ?? []).map((r: { phone: string }) => r.phone)).size
+  const failures = Math.max(numbers, 1)
+  const off = numbers >= 3
   await db.from('store_settings').update({
     otp_failures: off ? 0 : failures, otp_failed_at: new Date().toISOString(),
     ...(off ? { otp_required: false, otp_auto_off: true } : {}),
@@ -226,7 +235,7 @@ Deno.serve(async (req) => {
       }
       if (!verificationId) {
         console.error(`OTP send failed (${provider()}):`, JSON.stringify(body).slice(0, 500)) // shows in Supabase → Functions → phone-otp → Logs
-        if (await sendFailed(db, String(body?.message ?? body?.responseCode ?? 'no reply'))) return json({ skip: true })
+        if (await sendFailed(db, String(body?.message ?? body?.responseCode ?? 'no reply'), phone, userId)) return json({ skip: true })
         return json({ error: 'Could not send the OTP. Please try again.' }, 502)
       }
       await db.from('otp_requests').insert({ user_id: userId, phone, verification_id: String(verificationId) })
@@ -238,6 +247,7 @@ Deno.serve(async (req) => {
       if (!/^[0-9]{4,8}$/.test(String(code ?? ''))) return json({ error: 'Enter the OTP from the SMS.' }, 400)
       const { data: last } = await db.from('otp_requests').select('*')
         .eq('user_id', userId).eq('phone', phone).gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString())
+        .neq('verification_id', 'failed')
         .order('created_at', { ascending: false }).limit(1).maybeSingle()
       if (!last) return json({ error: 'The OTP has expired. Please send a new one.' }, 400)
       // Our own WhatsApp code (update 101): 10 minutes, 5 tries, used once.

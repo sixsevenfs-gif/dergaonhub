@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { BellRing, Check, ChevronDown, HandCoins, LogOut, RefreshCw, ShoppingBasket, Undo2, UtensilsCrossed } from 'lucide-react'
 import Wordmark from '../../components/Wordmark.jsx'
 import PartnerLogin from './PartnerLogin.jsx'
+import TeamOrderCard from './TeamOrderCard.jsx'
 import PartnerOrderCard from './PartnerOrderCard.jsx'
 import StockButton from './StockSheet.jsx'
 import SabziRatesButton from './SabziRates.jsx'
@@ -136,6 +137,8 @@ function RidersMoney({ rows, date }) {
   )
 }
 
+const TEAM_STAGE = { new: 'Waiting', ready: 'Shopping & packing', on_the_way: 'On the way', arriving: 'Arriving', done: 'Delivered' }
+
 function PartnerRun({ session }) {
   const [date, setDate] = useState(dateStr())
   // A late Express order shows without its Express charge (update 054 takes it off when the rider leaves).
@@ -173,6 +176,8 @@ function PartnerRun({ session }) {
   const isOpen = (o) => o.status === 'confirmed' && !o.rider_id && !o.dispatch
   const list = rider ? all.filter((o) => o.rider_id === session.userId || o.delivered_by === session.userId || isOpen(o)) : all
   const mine = list.filter((o) => !isOpen(o))
+  // Update 108: a rider also sees the team's other confirmed orders (whose it is), and can take one over.
+  const team = rider ? all.filter((o) => o.status === 'confirmed' && o.rider_id && o.rider_id !== session.userId) : []
   const refresh = () => {
     reload()
     reloadMoney()
@@ -314,6 +319,18 @@ function PartnerRun({ session }) {
         {error && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-700">{error.message}</p>}
 
           <section className="mt-4 space-y-5">
+            {team.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted">Team's orders · {team.length}</h2>
+                {team.map((o) => (
+                  <TeamOrderCard key={o.id} kind="grocery" id={o.id} number={o.order_number}
+                    stage={TEAM_STAGE[stageOf(o)] ?? ''} title={o.customer_name} subtitle={`${o.address ?? ''}${o.area ? `, ${o.area}` : ''}`}
+                    items={(o.items ?? []).map((i) => `${i.name_snapshot} ×${i.quantity}`).join(', ')}
+                    total={o.total} payment={o.payment_method === 'cash' ? 'cash' : 'UPI'} riderName={o.rider_name}
+                    onTaken={() => { reload(); reloadMoney(); setPulse((n) => n + 1) }} />
+                ))}
+              </div>
+            )}
             {groups.map(([k, title, cls, rows]) => (
               <div key={k} className="space-y-3">
                 <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${cls}`}>

@@ -10,6 +10,7 @@ import { SupportHeader } from './SupportBits.jsx'
 const LABEL = {
   call: ['📞', 'Called the customer'], confirm_call: ['📞', 'Called the customer to confirm'],
   customer_ok: ['👍', 'Customer said yes · order given to the restaurant'], customer_skip: ['⚠️', 'Customer not reached on 2 calls · order given anyway'],
+  take_over: ['🤝', 'Took the order over'],
   at_door: ['🚪', 'At the door'], whatsapp: ['💬', 'WhatsApp to the customer'],
   no_answer: ['📵', 'Customer not answering · 10-min wait started'], cancel_code_sent: ['🔐', 'Cancel code sent to the customer'],
   cancelled_by_customer: ['❌', 'Cancelled by the customer (code confirmed)'], not_reachable: ['🚫', 'Customer not reachable · taken back'],

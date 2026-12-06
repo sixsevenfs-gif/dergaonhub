@@ -1467,7 +1467,8 @@ export async function partnerOrders(date) {
   return clone(
     db.orders
       .filter((o) => o.delivery_date === date && o.status !== 'cancelled')
-      .filter((o) => !rider || o.rider_id === me || o.delivered_by === me || isOpenOrder(o))
+      // Update 108: a rider sees every confirmed order of the team too.
+      .filter((o) => !rider || o.rider_id === me || o.delivered_by === me || isOpenOrder(o) || o.status === 'confirmed')
       .sort((a, b) => a.area.localeCompare(b.area) || a.created_at.localeCompare(b.created_at))
       .map((o) => ({
         dispatch: '', ...o, rider_name: team.find((t) => t.user_id === o.rider_id)?.name ?? null,

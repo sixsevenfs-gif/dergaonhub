@@ -11,6 +11,7 @@ import UpiQr from './UpiQr.jsx'
 import IssueBox from './IssueBox.jsx'
 import ConfirmDelivery from './ConfirmDelivery.jsx'
 import RescuePanel from './RescuePanel.jsx'
+import TeamOrderCard from './TeamOrderCard.jsx'
 import { customerAnswer, customerChecks, logCall, logConfirmCall } from '../../lib/riderIssues.js'
 
 // Jholzo Food on the rider page (update 073). A new food order rings every rider (the Partner app rings like a
@@ -73,13 +74,18 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
 
   const fresh = (rides ?? []).filter((o) => !o.mine && !o.rider_id && (o.status === 'placed' || o.status === 'confirmed'))
   const mine = (rides ?? []).filter((o) => o.mine && o.status !== 'delivered' && o.status !== 'cancelled')
-  const done = (rides ?? []).filter((o) => o.status === 'delivered' && o.mine)
+  // Delivered today (India time) only: the list holds the last 20 hours, so last night's trips were counted as today.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const done = (rides ?? []).filter((o) => o.status === 'delivered' && o.mine
+    && new Date(o.delivered_at ?? o.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) === today)
+  // Update 108: the team's other open food orders (whose it is), to see or take over.
+  const team = (rides ?? []).filter((o) => !o.mine && o.rider_id && ['placed', 'confirmed', 'picked'].includes(o.status))
   const counts = `${fresh.length}|${mine.length}`
   useEffect(() => {
     const [f, m] = counts.split('|').map(Number)
     onCounts?.({ fresh: f, mine: m })
   }, [counts, onCounts])
-  if (!fresh.length && !mine.length && !done.length) {
+  if (!fresh.length && !mine.length && !done.length && !team.length) {
     return standalone && rides ? (
       <>
         <RescuePanel pulse={pulse} />
@@ -133,6 +139,17 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
           )}
         </div>
       ))}
+      {team.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-muted">Team's orders · {team.length}</h3>
+          {team.map((o) => (
+            <TeamOrderCard key={o.id} kind="food" id={o.id} number={o.no} title={o.restaurant}
+              stage={o.status === 'picked' ? 'Picked up' : o.status === 'confirmed' ? 'Restaurant has it' : 'Calling'}
+              subtitle={`To ${o.name}, ${o.area}`} items={o.items.map((i) => `${dishText(i)} ×${i.qty}`).join(', ')}
+              total={o.total} payment={o.payment === 'upi' ? 'UPI' : 'cash'} riderName={o.rider_name} onTaken={reload} />
+          ))}
+        </div>
+      )}
       {done.length > 0 && <DoneToday rides={done} />}
     </section>
   )

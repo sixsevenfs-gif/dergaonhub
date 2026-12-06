@@ -58,6 +58,7 @@ const demo = (() => {
     order(2, 25, 'confirmed', [chowmein, chilli], { rider_id: 'me', assigned_at: ago(24), leave_at: ago(-6) }),
     order(3, 60, 'picked', [roll], { rider_id: 'me' }),
     order(4, 180, 'delivered', [rice, chilli], { rider_id: 'me' }),
+    order(5, 15, 'confirmed', [roll, chowmein], { rider_id: 'raju', assigned_at: ago(12) }),
     order(5, 60 * 26, 'delivered', [chowmein]),
     order(6, 60 * 50, 'delivered', [rice, rice].map((x) => ({ ...x, qty: 1 }))),
     order(7, 60 * 75, 'cancelled', [roll], { cancel_reason: 'Cancelled by customer' }),
@@ -385,7 +386,8 @@ export function agoText(iso) {
  *  they delivered today. Before 073 only orders the desk confirmed. */
 export async function partnerFoodOrders() {
   if (!sb) {
-    return demo.orders.filter((o) => (['placed', 'confirmed', 'picked'].includes(o.status) && (!o.rider_id || o.rider_id === 'me'))
+    // Update 108: every open order of the team shows (whose it is on the card).
+    return demo.orders.filter((o) => ['placed', 'confirmed', 'picked'].includes(o.status)
       || (o.status === 'delivered' && o.rider_id === 'me'))
       .map((o) => ({
         id: o.id, no: o.order_number, status: o.status, stage: o.rider_stage ?? '', created_at: o.created_at,
@@ -396,7 +398,7 @@ export async function partnerFoodOrders() {
         name: o.customer_name, phone: o.customer_phone, address: o.address, area: o.area, lat: o.lat, lng: o.lng, distance_km: 1.8,
         note: o.note, payment: o.payment_method, total: o.total, menu_total: o.menu_total, packing_fee: o.packing_fee,
         restaurant_paid: o.restaurant_paid ?? (o.status === 'delivered' && o.rider_id === 'me' ? o.menu_total : 0),
-        mine: o.rider_id === 'me', rider_id: o.rider_id, rider_name: o.rider_id ? 'You' : '',
+        mine: o.rider_id === 'me', rider_id: o.rider_id, rider_name: o.rider_id === 'me' ? 'You' : o.rider_id ? 'Raju' : '',
         items: o.food_order_items.map((i) => ({ name: i.name, variant: i.variant, qty: i.qty, diet: i.diet })),
       }))
   }
