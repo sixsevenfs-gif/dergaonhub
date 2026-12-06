@@ -13,6 +13,8 @@ import { RainSwitch } from './app/AppStatusExtras.jsx'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { useRole } from '../../lib/role.js'
+import { BOOKS_ON } from '../../config.js'
+import { bookBills, daysLeft, dayText } from '../../lib/books.js'
 import { dateStr, fmtClock, itemsText, rupee, timeAgo } from '../../lib/format.js'
 
 function Stat({ label, value, to, hot }) {
@@ -76,6 +78,7 @@ export default function AdminHome() {
 
       {/* The rain notice, one tap (update 071): it used to be only at the bottom of App → App status. */}
       {isOwner && <RainSwitch />}
+      {isOwner && BOOKS_ON && <BillsDue />}
 
       {isOwner && (stats.otpOff || (stats.otpLeft != null && stats.otpLeft <= stats.otpAlertAt)) && (
         <Link to="/admin/settings" className={`${lcard} flex items-center justify-between gap-3 border-red-200 bg-red-50 p-4 text-sm text-red-800`}>
@@ -192,5 +195,18 @@ export default function AdminHome() {
         </Link>
       )}
     </div>
+  )
+}
+
+// Update 109: a bill to pay or renew within 7 days (Hisaab → Bills).
+function BillsDue() {
+  const { data: bills } = useData(bookBills)
+  const due = (bills ?? []).filter((b) => b.active !== false && b.next_due && daysLeft(b.next_due) <= 7)
+  if (!due.length) return null
+  return (
+    <Link to="/admin/books/bills" className={`${lcard} flex items-center justify-between gap-3 border-amber-200 bg-amber-50 p-4 text-sm text-amber-900`}>
+      <span><b>Pay soon:</b> {due.map((b) => `${b.name} · ${daysLeft(b.next_due) < 0 ? 'late' : dayText(b.next_due)}`).join(', ')}</span>
+      <span className="shrink-0 font-semibold">Open →</span>
+    </Link>
   )
 }

@@ -69,6 +69,7 @@ import BooksExpenses from './pages/admin/books/BooksExpenses.jsx'
 import BooksBalance from './pages/admin/books/BooksBalance.jsx'
 import BooksPeople from './pages/admin/books/BooksPeople.jsx'
 import BooksNotes from './pages/admin/books/BooksNotes.jsx'
+import BooksBills from './pages/admin/books/BooksBills.jsx'
 import Collect from './pages/collect/Collect.jsx'
 import Supplier from './pages/supplier/Supplier.jsx'
 import Partner from './pages/partner/Partner.jsx'
@@ -181,6 +182,7 @@ export default function App() {
               <Route path="books/balance" element={<OwnerOnly><BooksBalance /></OwnerOnly>} />
               <Route path="books/people" element={<OwnerOnly><BooksPeople /></OwnerOnly>} />
               <Route path="books/notes" element={<OwnerOnly><BooksNotes /></OwnerOnly>} />
+              <Route path="books/bills" element={<OwnerOnly><BooksBills /></OwnerOnly>} />
             </>
           )}
         </Route>

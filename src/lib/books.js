@@ -361,3 +361,77 @@ export function entriesCSV(entries, people) {
   ])
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n')
 }
+
+/* ---------- bills and renewals (update 109) ---------- */
+
+export const CYCLES = [['monthly', 'Every month'], ['yearly', 'Every year'], ['top_up', 'Top up when low'], ['one_time', 'One time']]
+export const cycleLabel = (c) => CYCLES.find(([k]) => k === c)?.[1] ?? c
+
+const demoBills = [
+  { id: 'b1', name: 'Supabase Pro', what: 'Database, logins, photos, app backend', amount: 25, currency: 'USD', cycle: 'monthly', last_paid: '2026-12-03', next_due: '2027-01-03', account: 'Supabase (your login)', how_to_pay: 'supabase.com → Organization → Billing', note: '', active: true, sort: 1 },
+  { id: 'b2', name: 'jholzo.com domain', what: 'Website address', amount: null, currency: 'INR', cycle: 'yearly', last_paid: '2026-10-31', next_due: '2027-10-30', account: "Hostinger (Bittu's login)", how_to_pay: 'Hostinger → Domains → Renew', note: '', active: true, sort: 2 },
+  { id: 'b3', name: 'Apple Developer Program', what: 'iPhone app', amount: 99, currency: 'USD', cycle: 'yearly', last_paid: null, next_due: null, account: 'Apple ID', how_to_pay: 'developer.apple.com → Membership', note: 'Write the date from Membership details.', active: true, sort: 3 },
+  { id: 'b4', name: 'MSG91 SMS credits', what: 'OTP SMS', amount: null, currency: 'INR', cycle: 'top_up', last_paid: null, next_due: null, account: 'MSG91', how_to_pay: 'msg91.com → Wallet', note: '', active: true, sort: 5 },
+]
+
+/** Every bill, the next one to pay first; null before update 109. */
+export async function bookBills() {
+  if (!sb) return demoBills.map((b) => ({ ...b }))
+  const { data, error } = await sb.from('renewals').select('*').order('sort').order('name')
+  if (error) {
+    if (missing(error)) return null
+    throw new Error(error.message)
+  }
+  return data ?? []
+}
+
+export async function saveBill(b) {
+  const row = {
+    name: b.name.trim(), what: (b.what ?? '').trim(), amount: b.amount === '' || b.amount == null ? null : Number(b.amount),
+    currency: b.currency || 'INR', cycle: b.cycle || 'yearly', last_paid: b.last_paid || null, next_due: b.next_due || null,
+    account: (b.account ?? '').trim(), how_to_pay: (b.how_to_pay ?? '').trim(), note: (b.note ?? '').trim(),
+    active: b.active !== false, updated_at: new Date().toISOString(),
+  }
+  if (!row.name) throw new Error('Write what it is.')
+  if (!sb) {
+    if (b.id) Object.assign(demoBills.find((x) => x.id === b.id), row)
+    else demoBills.push({ ...row, id: newId(), sort: 99 })
+    return
+  }
+  if (b.id) check(await sb.from('renewals').update(row).eq('id', b.id))
+  else check(await sb.from('renewals').insert({ ...row, sort: 99 }))
+}
+
+export async function deleteBill(id) {
+  if (!sb) {
+    const i = demoBills.findIndex((x) => x.id === id)
+    if (i >= 0) demoBills.splice(i, 1)
+    return
+  }
+  check(await sb.from('renewals').delete().eq('id', id))
+}
+
+/** Paid today: the next date moves one month / one year on. */
+export async function billPaid(b, amount) {
+  if (!sb) {
+    const x = demoBills.find((y) => y.id === b.id)
+    const from = x.next_due || dateStr()
+    x.last_paid = dateStr()
+    if (amount !== '' && amount != null) x.amount = Number(amount)
+    if (x.cycle === 'monthly' || x.cycle === 'yearly') {
+      const d = new Date(`${from}T00:00:00`)
+      if (x.cycle === 'monthly') d.setMonth(d.getMonth() + 1)
+      else d.setFullYear(d.getFullYear() + 1)
+      x.next_due = dateStr(d)
+    }
+    return
+  }
+  check(await sb.rpc('renewal_paid', { p_id: b.id, p_amount: amount === '' || amount == null ? null : Number(amount) }))
+}
+
+/** Days from today (India) to the date; negative when it has passed. */
+export function daysLeft(date) {
+  if (!date) return null
+  const today = new Date(`${dateStr()}T00:00:00`)
+  return Math.round((new Date(`${date}T00:00:00`) - today) / 86400000)
+}
