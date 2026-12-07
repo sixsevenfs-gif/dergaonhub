@@ -4,6 +4,8 @@ import { ChevronRight, Phone } from 'lucide-react'
 import { lbtnOutline, lcard } from '../../../components/ui.js'
 import { WhatsAppIcon } from '../../../components/icons.jsx'
 import { useData } from '../../../lib/useData.js'
+import { isFullAdmin, limitedOrders } from '../../../lib/adminMode.js'
+import { dateStr } from '../../../lib/format.js'
 import { rupee } from '../../../lib/format.js'
 import { toWa, waLink } from '../../../lib/whatsapp.js'
 import { agoText, foodItemsText, foodOrders, foodStageText, whenText } from '../../../lib/foodAdmin.js'
@@ -39,7 +41,9 @@ function beep() {
 // confirm it yourself, cancel). It checks for news every 15 seconds while it is open.
 export default function FoodOrders() {
   const [tab, setTab] = useState('placed')
-  const { data: orders, error, reload } = useData(() => foodOrders(7))
+  const { data: all, error, reload } = useData(() => foodOrders(7))
+  // /admin: only today's and open orders (lib/adminMode.js).
+  const orders = all ? limitedOrders(all, (o) => dateStr(new Date(o.created_at)), dateStr()) : all
   const seen = useRef(null)
 
   useEffect(() => {
@@ -96,7 +100,7 @@ export default function FoodOrders() {
               )}
               <p className="mt-2 text-sm">{foodItemsText(o)}</p>
               <p className="mt-1 text-sm">
-                <b>{rupee(o.total)}</b> <span className="text-neutral-500">· {o.payment_method === 'upi' ? 'UPI' : 'Cash'} on delivery · pay restaurant {rupee(Number(o.restaurant_bill ?? o.menu_total))}</span>
+                <b>{rupee(o.total)}</b> <span className="text-neutral-500">· {o.payment_method === 'upi' ? 'UPI' : 'Cash'} on delivery{isFullAdmin() && <> · pay restaurant {rupee(Number(o.restaurant_bill ?? o.menu_total))}</>}</span>
               </p>
               <p className="mt-1 text-sm text-neutral-700">{o.customer_name} · {o.area}</p>
             </Link>

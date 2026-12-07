@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { openFullAdmin } from './lib/adminMode.js'
 import { recordVisit } from './lib/store.js'
 import CartProvider from './lib/CartProvider.jsx'
 
@@ -134,6 +135,9 @@ export default function App() {
         {/* The executive's link: the same dashboard, it shows only what an executive may use. */}
         <Route path="/executive" element={<Navigate to="/admin" replace />} />
 
+        {/* The full admin: everything, in this tab (lib/adminMode.js). /admin alone leaves some pages out. */}
+        <Route path="/admintc/*" element={<FullAdmin />} />
+
         <Route path="/admin" element={<AdminArea />}>
           <Route index element={<AdminHome />} />
           <Route path="orders" element={<AdminOrders />} />
@@ -202,4 +206,11 @@ export default function App() {
       </Routes>
     </CartProvider>
   )
+}
+
+// /admintc and /admintc/<page>: mark this tab for the full admin, then open that admin page.
+function FullAdmin() {
+  const { '*': rest } = useParams()
+  openFullAdmin()
+  return <Navigate to={`/admin${rest ? `/${rest}` : ''}`} replace />
 }

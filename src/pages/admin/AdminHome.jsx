@@ -15,6 +15,7 @@ import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { useRole } from '../../lib/role.js'
 import { BOOKS_ON } from '../../config.js'
 import { bookBills, daysLeft, dayText } from '../../lib/books.js'
+import { hiddenHere, isFullAdmin } from '../../lib/adminMode.js'
 import { dateStr, fmtClock, itemsText, rupee, timeAgo } from '../../lib/format.js'
 
 function Stat({ label, value, to, hot }) {
@@ -53,6 +54,7 @@ export default function AdminHome() {
   }, { fullEvery: 60_000 })
   const { data: store } = useData(getStore)
   const { isOwner } = useRole()
+  const limited = !isFullAdmin()
   // New: not on the way yet (cash orders are confirmed by themselves, update 037).
   const newOrders = allOrders.filter((o) => (o.status === 'placed' || o.status === 'confirmed') && !o.dispatch)
   // "Pay now by UPI" orders waiting for you to check the bank app.
@@ -78,7 +80,7 @@ export default function AdminHome() {
 
       {/* The rain notice, one tap (update 071): it used to be only at the bottom of App → App status. */}
       {isOwner && <RainSwitch />}
-      {isOwner && BOOKS_ON && <BillsDue />}
+      {isOwner && BOOKS_ON && !hiddenHere('/admin/books') && <BillsDue />}
 
       {isOwner && (stats.otpOff || (stats.otpLeft != null && stats.otpLeft <= stats.otpAlertAt)) && (
         <Link to="/admin/settings" className={`${lcard} flex items-center justify-between gap-3 border-red-200 bg-red-50 p-4 text-sm text-red-800`}>
@@ -110,7 +112,7 @@ export default function AdminHome() {
             <>
               <Stat label={view === 'food' ? 'Food orders waiting' : 'New orders'} value={newCount} to={view === 'food' ? '/admin/food/orders' : '/admin/orders'} hot={newCount > 0} />
               <Stat label={view === 'food' ? 'Delivered today' : "Today's deliveries"} value={pick(stats.todayOrders, f.delivered)} to={view === 'food' ? '/admin/food/orders' : '/admin/delivery'} />
-              <Stat label="Today's value" value={rupee(pick(Number(stats.todayValue) || 0, f.sales))} to={view === 'food' ? '/admin/food' : '/admin/summary'} />
+              {!limited && <Stat label="Today's value" value={rupee(pick(Number(stats.todayValue) || 0, f.sales))} to={view === 'food' ? '/admin/food' : '/admin/summary'} />}
               <Stat label="Open complaints" value={stats.openComplaints} to="/admin/complaints" hot={stats.openComplaints > 0} />
             </>
           )
@@ -172,7 +174,7 @@ export default function AdminHome() {
       </section>
       )}
 
-      <DayReport view={view} />
+      {!limited && <DayReport view={view} />}
 
       {complaints.length > 0 && (
         <section>

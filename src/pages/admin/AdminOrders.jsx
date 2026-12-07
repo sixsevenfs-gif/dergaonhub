@@ -8,6 +8,7 @@ import { WhatsAppIcon } from '../../components/icons.jsx'
 import { lbtnDark, lbtnOutline, lcard, lfieldBase } from '../../components/ui.js'
 import { adminListOrders, assignRider, confirmOrder, getStore, listTeam, ordersCheck, setDispatch } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
+import { isFullAdmin, limitedOrders } from '../../lib/adminMode.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { addDays, dateStr, dayLabel, fmtClock, isExpress, itemsText, rupee } from '../../lib/format.js'
 import { toWa, waLink } from '../../lib/whatsapp.js'
@@ -68,7 +69,9 @@ export default function AdminOrders() {
   const [older, setOlder] = useState(false)
   const since = addDays(dateStr(), -RECENT_DAYS)
   const allDays = older || (/^\d{4}-/.test(day) && day < since)
-  const { data: orders = [], reload } = useData(() => adminListOrders(allDays ? {} : { since }), [allDays, since])
+  const limited = !isFullAdmin()
+  const { data: fetched = [], reload } = useData(() => adminListOrders(allDays && !limited ? {} : { since }), [allDays, since, limited])
+  const orders = limitedOrders(fetched, placedDay, dateStr())
   const { data: team = [] } = useData(listTeam)
   const { data: store } = useData(getStore)
   const { isOwner } = useRole()
@@ -108,6 +111,7 @@ export default function AdminOrders() {
     <div>
       <h1 className="text-2xl font-black">Orders</h1>
       <p className="text-sm text-neutral-500">Cash orders are confirmed by themselves. Call the customer once before packing, then tap On the way.</p>
+      {!limited && <>
       <div className="-mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
         {DAYS.map(([key, label]) => (
           <button key={key} type="button" onClick={() => setDay(key)} className={chip(day === key)}>{label}</button>
@@ -132,6 +136,7 @@ export default function AdminOrders() {
           {newElsewhere} new order{newElsewhere === 1 ? '' : 's'} on other days · show all days
         </button>
       )}
+      </>}
       <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
         {FILTERS.map(([key, label]) => (
           <button
@@ -152,7 +157,7 @@ export default function AdminOrders() {
           <section key={g.day} className="space-y-3">
             <h2 className="sticky top-14 z-[1] -mx-4 flex items-baseline justify-between bg-neutral-100/95 px-4 py-2 backdrop-blur sm:top-[6.25rem]">
               <span className="font-black">{near(g.day) ? <>{dayLabel(g.day)} <span className="font-semibold text-neutral-500">· {longDay(g.day)}</span></> : longDay(g.day)}</span>
-              <span className="text-sm text-neutral-600">{g.orders.length} order{g.orders.length === 1 ? '' : 's'}{amount > 0 && <> · <b className="text-neutral-900">{rupee(amount)}</b></>}</span>
+              <span className="text-sm text-neutral-600">{g.orders.length} order{g.orders.length === 1 ? '' : 's'}{amount > 0 && !limited && <> · <b className="text-neutral-900">{rupee(amount)}</b></>}</span>
             </h2>
         {g.orders.map((o) => (
           <div key={o.id} className={`${lcard} p-4 ${isNew(o) ? 'border-2 border-neutral-900 shadow-[0_0_0_4px_#E8FF3A]' : ''}`}>
@@ -228,7 +233,7 @@ export default function AdminOrders() {
             {filter === 'new' ? 'No new orders. New orders show up here with a sound.' : day === 'all' ? 'No orders here.' : 'No orders here on this day.'}
           </p>
         )}
-        {!allDays && (
+        {!allDays && !limited && (
           <button type="button" onClick={() => setOlder(true)} className={`${lbtnOutline} w-full text-sm`}>
             Showing the last {RECENT_DAYS} days · show older orders
           </button>

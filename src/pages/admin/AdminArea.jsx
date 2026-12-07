@@ -14,6 +14,7 @@ import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { RoleContext, VIEWER_PAGES, useRole, viewerMayOpen } from '../../lib/role.js'
 import { BOOKS_ON, DEMO_MODE } from '../../config.js'
 import { APP_NAV } from './appNav.js'
+import { hiddenHere, isFullAdmin } from '../../lib/adminMode.js'
 
 // The dashboard has four parts, switched at the top: Grocery (the shop), Food (restaurants), Support (every
 // customer problem: help requests from the apps and the website's complaints) and App (app users,
@@ -171,7 +172,7 @@ function AdminShell({ email, role }) {
     return () => clearInterval(t)
   }, [role, refreshApprovals])
   const counts = { ...stats, newFood: newFood ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
-  const allowed = ([to]) => role === 'owner' || (role === 'viewer' ? VIEWER_PAGES.includes(to) : !OWNER_ONLY.includes(to))
+  const allowed = ([to]) => !hiddenHere(to) && (role === 'owner' || (role === 'viewer' ? VIEWER_PAGES.includes(to) : !OWNER_ONLY.includes(to)))
   const sections = SECTIONS.filter(([key]) => NAV[key].some(allowed))
   const section = sectionOf(pathname)
   const nav = NAV[section].filter(allowed)
@@ -183,6 +184,7 @@ function AdminShell({ email, role }) {
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-4">
           <Wordmark theme="light" />
           <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs font-bold uppercase text-white">{role === 'executive' ? 'Executive' : 'Admin'}</span>
+          {isFullAdmin() && <span className="rounded bg-violet-700 px-2 py-0.5 text-xs font-bold uppercase text-white">Full</span>}
           {stats?.paused && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">Store paused</span>}
           {role === 'owner' && (
             <Link to="/partner" className="ml-auto flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-neutral-700">
@@ -202,7 +204,7 @@ function AdminShell({ email, role }) {
                 const active = key === section
                 const n = sectionCount[key]
                 return (
-                  <button key={key} type="button" role="tab" aria-selected={active} onClick={() => navigate(home === '/admin/app' ? NAV.app.filter(allowed)[0][0] : home)}
+                  <button key={key} type="button" role="tab" aria-selected={active} onClick={() => navigate(hiddenHere(home) || home === '/admin/app' ? NAV[key].filter(allowed)[0][0] : home)}
                     className={`relative flex h-10 flex-1 items-center justify-center rounded-xl font-bold transition ${sections.length > 4 ? 'gap-1 text-[13px] sm:gap-1.5 sm:text-sm' : 'gap-1.5 text-sm'} ${active ? (key === 'food' ? 'bg-red-600 text-white shadow' : 'bg-neutral-900 text-white shadow') : 'text-neutral-600'}`}>
                     <Icon size={16} className={sections.length > 3 ? 'hidden min-[400px]:block' : ''} /> {label}
                     {!active && n > 0 && <span className={`rounded-full px-1.5 text-xs font-bold ${key === 'food' ? 'bg-red-600 text-white' : 'bg-accent text-ink'}`}>{n}</span>}
@@ -236,7 +238,9 @@ function AdminShell({ email, role }) {
       {/* The App Control Center is wider: its pages show a phone next to the settings (not Settings, the log). */}
       <main className={`mx-auto ${section === 'app' && !['/admin/settings', '/admin/activity'].includes(pathname) ? 'max-w-6xl' : 'max-w-3xl'} px-4 pb-28 pt-4 sm:pb-16`}>
         <BackButton home={SECTIONS.find(([key]) => key === section)[3]} />
-        {role === 'viewer' && !viewerMayOpen(pathname)
+        {hiddenHere(pathname)
+          ? <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-neutral-600">This page is not here.</p>
+          : role === 'viewer' && !viewerMayOpen(pathname)
           ? <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-neutral-600">This page is not on this login.</p>
           : <Outlet />}
       </main>
