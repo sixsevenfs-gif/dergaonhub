@@ -14,7 +14,6 @@ export const LIMITED_HIDE = [
   '/admin/delete-orders',
   '/admin/food/delete-orders',
   '/admin/food/settings',
-  '/admin/app',                // notifications, banners, app update, maintenance
   '/admin/summary',            // daily sales summary
   '/admin/top-items',
   '/admin/customers',

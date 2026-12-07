@@ -174,7 +174,7 @@ export default function AdminHome() {
       </section>
       )}
 
-      {!limited && <DayReport view={view} />}
+      <DayReport view={view} noLaunch={limited} />
 
       {complaints.length > 0 && (
         <section>

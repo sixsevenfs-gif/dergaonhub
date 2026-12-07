@@ -140,14 +140,15 @@ function salesFor(view, g, f) {
 
 // Sales on the admin home: since launch at the top, then any day or dates. Delivered orders only, so
 // cancelled and test orders never count. view: 'grocery', 'food' or 'both' (the switch on the home page).
-export default function DayReport({ view = 'grocery' }) {
+// noLaunch (/admin, lib/adminMode.js): no "since launch" total and no Since launch button.
+export default function DayReport({ view = 'grocery', noLaunch = false }) {
   const today = dateStr()
   const presets = [
     ['today', 'Today', today, today],
     ['yesterday', 'Yesterday', addDays(today, -1), addDays(today, -1)],
     ['week', 'Last 7 days', addDays(today, -6), today],
     ['month', 'This month', `${today.slice(0, 8)}01`, today],
-    ['launch', 'Since launch', LAUNCH_DAY, today],
+    ...(noLaunch ? [] : [['launch', 'Since launch', LAUNCH_DAY, today]]),
   ]
   const [range, setRange] = useState({ key: 'today', from: today, to: today })
   const [busy, setBusy] = useState(false)
@@ -192,7 +193,7 @@ export default function DayReport({ view = 'grocery' }) {
 
   return (
     <section className="space-y-3">
-      {life && (
+      {life && !noLaunch && (
         <button type="button" onClick={() => pick('launch', LAUNCH_DAY, today)}
           className="block w-full rounded-2xl bg-neutral-900 p-4 text-left text-white">
           <span className="block text-sm text-neutral-300">{{ grocery: 'Grocery sales', food: 'Food sales', both: 'Total sales (grocery + food)' }[view]} since launch · {longDate(LAUNCH_DAY)}</span>
