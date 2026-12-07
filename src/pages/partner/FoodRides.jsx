@@ -346,7 +346,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
             ) : <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">No phone number for {o.restaurant}. Call the owner.</p>}
             <Dishes o={o} ticked={ticked} setTicked={setTicked} title="Tell them" tick={false} />
             <p className="rounded-xl bg-neutral-50 p-3 text-sm">
-              Restaurant's bill: <b>{rupee(o.menu_total)}</b>
+              Restaurant's bill: <b>{rupee(Number(o.restaurant_bill ?? o.menu_total))}</b>{Number(o.restaurant_bill ?? o.menu_total) > Number(o.menu_total) && <span className="text-xs text-muted"> (with packing{Number(o.restaurant_gst) > 0 ? ' and GST' : ''})</span>}
               {payAtPickup ? ' · you pay this when you pick it up' : ` · Jholzo pays them ${PAID_WORD[o.pay_when] ?? 'later'}, don't pay`}
             </p>
             <button type="button" disabled={busy} onClick={() => onStep('confirmed')}
@@ -377,7 +377,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
               <div className="mt-3 rounded-xl bg-white p-3 text-sm shadow-sm">
                 {payAtPickup ? (
                   <>
-                    <p className="font-semibold">Pay {o.restaurant} <span className="text-red-700">{rupee(o.menu_total)}</span></p>
+                    <p className="font-semibold">Pay {o.restaurant} <span className="text-red-700">{rupee(Number(o.restaurant_bill ?? o.menu_total))}</span></p>
                     {o.restaurant_upi && (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button type="button" onClick={() => setQr('restaurant')} className="flex h-9 items-center gap-1 rounded-full bg-red-600 px-3 text-xs font-bold text-white"><QrCode size={14} /> Pay by UPI</button>
@@ -393,7 +393,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
             <Dishes o={o} ticked={ticked} setTicked={setTicked} title="Check the bag" tick allTicked={allTicked} />
             <button type="button" disabled={busy} onClick={() => onStep('picked')}
               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-red-600 text-base font-bold text-white shadow-lg active:scale-[0.98] disabled:opacity-60">
-              {busy ? 'Saving…' : `🥡 Picked up${payAtPickup ? ` · paid ${rupee(o.menu_total)}` : ''}`}
+              {busy ? 'Saving…' : `🥡 Picked up${payAtPickup ? ` · paid ${rupee(Number(o.restaurant_bill ?? o.menu_total))}` : ''}`}
             </button>
             <button type="button" disabled={busy} onClick={() => twice('no', 'restaurant_no')}
               className={`block w-full text-center text-xs font-semibold underline ${armed === 'no' ? 'text-red-700' : 'text-muted'}`}>
@@ -442,7 +442,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
           onPaid={() => { setQr(''); onStep('delivered') }} />
       )}
       {qr === 'restaurant' && (
-        <UpiQr order={{ total: Number(o.menu_total), upi_note: `Jholzo ${o.no}` }} store={{ upi_id: o.restaurant_upi, upi_name: o.restaurant, name: o.restaurant }}
+        <UpiQr order={{ total: Number(o.restaurant_bill ?? o.menu_total), upi_note: `Jholzo ${o.no}` }} store={{ upi_id: o.restaurant_upi, upi_name: o.restaurant, name: o.restaurant }}
           apps footnote={`Pay ${o.restaurant} for ${o.no}`} tip="Pay from your UPI app, then show the restaurant the payment."
           paidLabel="Paid" onClose={() => setQr('')} onPaid={() => setQr('')} />
       )}

@@ -134,7 +134,7 @@ export function foodOrderMessage(o: Order, items: FoodItem[], pickup: { phone?: 
   if (o.gst) fees.push(`GST ${rupee(o.gst)}`)
   if (o.discount) fees.push(`🎟️ ${esc(o.coupon_code)} −${rupee(o.discount)}`)
   lines.push(fees.join(' · '), `💰 <b>TOTAL ${rupee(o.total)}</b> · ${o.payment_method === 'cash' ? 'CASH' : 'UPI'} on delivery`,
-    `🏪 Pay the restaurant: <b>${rupee(o.menu_total)}</b>`)
+    `🏪 Pay the restaurant: <b>${rupee(Number(o.restaurant_bill ?? o.menu_total))}</b>${Number(o.restaurant_bill ?? o.menu_total) > Number(o.menu_total) ? ` (menu ${rupee(o.menu_total)} + packing / GST)` : ''}`)
   if (o.note) lines.push(`📝 Note: ${esc(o.note)}`)
   lines.push('🛵 The riders\' phones are ringing: the rider who takes it calls the restaurant. (Admin → Food shows who took it.)')
   return lines.join('\n')

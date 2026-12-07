@@ -123,7 +123,7 @@ export default function BooksDay() {
                     </div>
                     <p className="mt-0.5 text-sm">
                       Bill {rupee(o.total)}
-                      {o.kind === 'food' && o.menu_total != null && <span className="text-xs text-neutral-500"> · {o.restaurant || 'Restaurant'} gets {rupee(o.menu_total)}, left {rupee(Number(o.total) - Number(o.menu_total))}</span>}
+                      {o.kind === 'food' && o.menu_total != null && <span className="text-xs text-neutral-500"> · {o.restaurant || 'Restaurant'} gets {rupee(Number(o.restaurant_bill ?? o.menu_total))}, left {rupee(Number(o.total) - Number(o.restaurant_bill ?? o.menu_total))}</span>}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                       {p ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Profit {rupee(p.amount)}{(p.orders?.length ?? 0) > 1 ? ` (with ${p.orders.length - 1} more)` : ''}</span>

@@ -93,7 +93,7 @@ export default function FoodOrderDetail() {
         <p className="text-xs font-semibold uppercase text-neutral-500">Restaurant</p>
         <p className="flex items-center gap-2 font-bold"><Store size={16} /> {o.restaurant_name}</p>
         {(place?.address || o.restaurant_address) && <p className="text-sm">{place?.address || o.restaurant_address}</p>}
-        <p className="text-sm">Pay the restaurant: <b>{rupee(o.menu_total)}</b> <span className="text-neutral-500">(their menu price)</span></p>
+        <p className="text-sm">Pay the restaurant: <b>{rupee(Number(o.restaurant_bill ?? o.menu_total))}</b> <span className="text-neutral-500">(their bill: menu {rupee(o.menu_total)}{Number(o.packing_fee) ? ` + packing ${rupee(o.packing_fee)}` : ''}{Number(o.restaurant_bill ?? o.menu_total) > Number(o.menu_total) + Number(o.packing_fee ?? 0) ? ' + GST' : ''})</span></p>
         {placePhone && (
           <div className="flex flex-wrap gap-2 pt-1">
             <a href={`tel:+91${placePhone}`} className={`${lbtnOutline} min-h-10 px-3 text-sm`}><Phone size={15} /> Call restaurant</a>

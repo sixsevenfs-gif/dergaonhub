@@ -96,7 +96,7 @@ export default function FoodOrders() {
               )}
               <p className="mt-2 text-sm">{foodItemsText(o)}</p>
               <p className="mt-1 text-sm">
-                <b>{rupee(o.total)}</b> <span className="text-neutral-500">· {o.payment_method === 'upi' ? 'UPI' : 'Cash'} on delivery · pay restaurant {rupee(o.menu_total)}</span>
+                <b>{rupee(o.total)}</b> <span className="text-neutral-500">· {o.payment_method === 'upi' ? 'UPI' : 'Cash'} on delivery · pay restaurant {rupee(Number(o.restaurant_bill ?? o.menu_total))}</span>
               </p>
               <p className="mt-1 text-sm text-neutral-700">{o.customer_name} · {o.area}</p>
             </Link>
