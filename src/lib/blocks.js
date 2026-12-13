@@ -37,3 +37,27 @@ export async function unblockCustomer(id, kind) {
   const { error } = await sb.rpc('admin_unblock', { p_customer_id: id, p_kind: kind })
   if (error) throw new Error(error.message)
 }
+
+// Update 127: "a customer was blocked" cards in Admin until the owner taps Seen. null before update 127.
+const demoAlerts = [
+  { id: 1, at: new Date(Date.now() - 600_000).toISOString(), customer_id: 'd1', name: 'Rahul Das', phone: '9876543211', kind: 'food',
+    reason: '2 food orders not taken', orders: demo[0].last_cancels },
+]
+export async function blockAlerts() {
+  if (!sb) return demoAlerts.filter((a) => !a.seen)
+  const { data, error } = await sb.rpc('admin_block_alerts')
+  if (error) {
+    if (/Could not find|does not exist|schema cache/i.test(error.message)) return null
+    throw new Error(error.message)
+  }
+  return data ?? []
+}
+
+export async function blockAlertsSeen(ids) {
+  if (!sb) {
+    demoAlerts.forEach((a) => { if (ids.includes(a.id)) a.seen = true })
+    return
+  }
+  const { error } = await sb.rpc('admin_block_alerts_seen', { p_ids: ids })
+  if (error) throw new Error(error.message)
+}

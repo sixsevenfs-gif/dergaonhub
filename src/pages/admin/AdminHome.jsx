@@ -9,6 +9,7 @@ import { adminListComplaints, adminListOrders, adminStats, getStore, ordersCheck
 import PaymentCheck from './PaymentCheck.jsx'
 import DayReport from './DayReport.jsx'
 import { RefundsCard } from './Refunds.jsx'
+import BlockAlerts from './BlockAlerts.jsx'
 import { RainSwitch } from './app/AppStatusExtras.jsx'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
@@ -77,6 +78,9 @@ export default function AdminHome() {
           <Toggle checked={!stats.paused} onChange={(open) => setPaused(!open)} label="Store open" />
         </section>
       )}
+
+      {/* A customer was blocked automatically (update 127): until the owner taps Seen. */}
+      <BlockAlerts />
 
       {/* The rain notice, one tap (update 071): it used to be only at the bottom of App → App status. */}
       {isOwner && <RainSwitch />}

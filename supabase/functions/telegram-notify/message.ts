@@ -196,3 +196,19 @@ export function appUserMessage(i: Row, login: Row) {
     `${esc(i.device_model || app)}${i.app_version ? ` · app ${esc(i.app_version)}` : ''} · ${stamp(login.at)}`,
   ].join('\n')
 }
+
+// Update 127: a customer was blocked automatically (2 orders not taken). One message per block.
+export function blockMessage(a: Row) {
+  const grocery = a.kind === 'grocery'
+  const orders = (Array.isArray(a.orders) ? a.orders : []) as Row[]
+  const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { timeZone: IST, day: 'numeric', month: 'short' })
+  return [
+    `🚫 <b>Customer blocked · ${grocery ? '🛒 Grocery' : '🍲 Food'}</b>`,
+    `👤 ${esc(a.name || 'Customer')} · 📞 ${esc(a.phone)}`,
+    `Why: ${esc(a.reason)}${orders.length ? ':' : ''}`,
+    ...orders.map((o) => `• <b>${esc(o.number)}</b> · ${esc(o.reason || 'Cancelled')} · ${day(o.at)}`),
+    `🕘 ${stamp(a.at)}`,
+    `They can't order ${grocery ? 'grocery' : 'food'} online now (the team can still order for them).`,
+    `👉 https://jholzo.com/admin/customers/${a.customer_id}`,
+  ].join('\n')
+}

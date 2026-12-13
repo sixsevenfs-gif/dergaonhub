@@ -5,7 +5,7 @@
 // Deploy:  npx supabase functions deploy telegram-notify --no-verify-jwt --project-ref <your project ref>
 // Secrets: npx supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... --project-ref <your project ref>
 //          (TELEGRAM_CHAT_ID can be several ids separated by commas, e.g. you and a rider.)
-import { appUserMessage, cancelMessage, foodCancelMessage, foodOrderMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
+import { appUserMessage, blockMessage, cancelMessage, foodCancelMessage, foodOrderMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -143,10 +143,25 @@ async function deliveryEvent(id: string) {
   return json({ sent: true })
 }
 
+// Update 127: a customer was blocked automatically. Fresh blocks only, and each block once (tg_sent_at).
+async function customerBlocked(id: string) {
+  if (!/^[0-9]+$/.test(id)) return json({ error: 'bad request' }, 400)
+  const [a] = await rows(`block_alerts?id=eq.${id}&select=*`)
+  if (!a || Date.now() - new Date(a.at).getTime() > 15 * 60_000) return json({ sent: false, reason: 'old' })
+  if (!(await claim(`id=eq.${a.id}&tg_sent_at=is.null`, { tg_sent_at: new Date().toISOString() }, 'block_alerts'))) {
+    return json({ sent: false, reason: 'already sent' })
+  }
+  const results = await sendAll(blockMessage(a))
+  const sent = results.some((x: { ok: boolean }) => x.ok)
+  if (!sent) await claim(`id=eq.${a.id}`, { tg_sent_at: null }, 'block_alerts')
+  return json({ sent, results })
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   try {
-    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id } = await req.json()
+    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id, alert_id } = await req.json()
+    if (kind === 'customer_blocked') return await customerBlocked(String(alert_id ?? ''))
     if (kind === 'delivery_event') return await deliveryEvent(String(event_id ?? ''))
     if (kind === 'support_new') return await support(kind, String(ticket_id ?? ''))
     if (kind === 'support_reply') return await support(kind, String(message_id ?? ''))
