@@ -197,6 +197,45 @@ export function appUserMessage(i: Row, login: Row) {
   ].join('\n')
 }
 
+// Update 117: a restaurant asked for a menu change in the Jholzo Restaurant app.
+const KIND_TEXT: Record<string, string> = { new: 'New dish', change: 'Change a dish', remove: 'Remove a dish' }
+export function foodRequestMessage(q: Row, restaurant: string) {
+  const p = (q.payload ?? {}) as Row
+  const b = (q.before ?? {}) as Row
+  const rupee = (n: unknown) => (n == null || n === '' ? '—' : `₹${n}`)
+  const lines = [`🍽️ <b>${KIND_TEXT[q.kind] ?? 'Menu request'}</b> · ${esc(restaurant)}`]
+  lines.push(`<b>${esc(p.name || b.name || '')}</b>${p.section ? ` (${esc(p.section)})` : ''}`)
+  if (q.kind === 'new') {
+    if (p.price != null) lines.push(`For Jholzo ${rupee(p.price)}${p.counter_price ? ` · counter ${rupee(p.counter_price)}` : ''}`)
+  } else if (q.kind === 'change') {
+    if ('price' in p) lines.push(`For Jholzo ${rupee(b.price)} → ${rupee(p.price)}${p.counter_price ? ` (counter ${rupee(p.counter_price)})` : ''}`)
+    const other = Object.keys(p).filter((k) => !['price', 'counter_price', 'name', 'section'].includes(k))
+    if ('name' in p) lines.push(`Name: ${esc(b.name)} → ${esc(p.name)}`)
+    if (other.length) lines.push(`Also: ${other.map((k) => k.replace('_', ' ')).join(', ')}`)
+  }
+  if (Array.isArray(p.variants) && p.variants.length) {
+    lines.push(`Sizes: ${p.variants.map((v: Row) => `${esc(v.label)} ${rupee(v.price)}`).join(' · ')}`)
+  }
+  lines.push(`📞 ${esc(q.asked_phone || '')} · ${stamp(q.created_at)}`)
+  lines.push('Admin → Food → Requests')
+  return lines.join('\n')
+}
+
+// Update 118: a new restaurant sent its application from the Jholzo Restaurant app.
+export function restaurantApplicationMessage(a: Row) {
+  const menu = Array.isArray(a.menu) ? a.menu.length : 0
+  const papers = Array.isArray(a.papers) ? a.papers.map((p: Row) => p.kind).join(', ') : ''
+  return [
+    `🏪 <b>New restaurant wants to join</b>${a.decided_at ? ' (sent again after your note)' : ''}`,
+    `<b>${esc(a.name)}</b> · ${esc(a.owner_name)}`,
+    `📞 ${esc(a.phone)}${a.whatsapp && a.whatsapp !== a.phone ? ` · WhatsApp ${esc(a.whatsapp)}` : ''}`,
+    `📍 ${esc(a.address)}${a.area ? `, ${esc(a.area)}` : ''}${a.lat != null ? `\nhttps://maps.google.com/?q=${a.lat},${a.lng}` : ''}`,
+    `🕘 ${esc(a.opens_at)}–${esc(a.closes_at)}${a.closed_on ? ` · off ${esc(a.closed_on)}` : ''} · FSSAI ${esc(a.fssai_number)}`,
+    `🍽️ ${menu} dishes · papers: ${esc(papers || 'none')}`,
+    'Admin → Food → Applications',
+  ].join('\n')
+}
+
 // Update 127: a customer was blocked automatically (2 orders not taken). One message per block.
 export function blockMessage(a: Row) {
   const grocery = a.kind === 'grocery'

@@ -3,11 +3,13 @@ import { pendingChangeCount, setViewerMode } from '../../lib/approvals.js'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, BarChart3, Carrot, ClipboardCheck, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, NotebookPen, Package, ScanBarcode,
-  Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, Users, UtensilsCrossed, WalletMinimal, X, CalendarClock, Bell, Plus, Volume2, VolumeX } from 'lucide-react'
+  Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, UserCheck, Users, UtensilsCrossed, WalletMinimal, X, CalendarClock, Bell, Plus, Volume2, VolumeX } from 'lucide-react'
 import AdminLogin from './AdminLogin.jsx'
 import { adminSession, adminSignOut, adminStats, ordersCheck } from '../../lib/store.js'
 import { foodNewCount } from '../../lib/foodAdmin.js'
+import { foodRequestsWaiting, restaurantApplicationsWaiting } from '../../lib/foodRequests.js'
 import { supportCounts } from '../../lib/support.js'
+import { riderApplicationsWaiting } from '../../lib/riderDesk.js'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { RoleContext, VIEWER_PAGES, useRole, viewerMayOpen } from '../../lib/role.js'
@@ -22,7 +24,9 @@ import { hiddenHere, isFullAdmin } from '../../lib/adminMode.js'
 const SECTIONS = [
   ['grocery', 'Grocery', ShoppingBasket, '/admin'],
   ['food', 'Food', UtensilsCrossed, '/admin/food'],
+  ['join', 'Approve', UserCheck, '/admin/join'],
   ['support', 'Support', Headset, '/admin/support'],
+  ['delivery', 'Delivery', Bike, '/admin/riders'],
   ['app', 'App', Smartphone, '/admin/app'],
   ...(BOOKS_ON ? [['books', 'Hisaab', BookOpen, '/admin/books']] : []),
 ]
@@ -50,6 +54,8 @@ const NAV = {
     ['/admin/food', 'Food home', null, UtensilsCrossed],
     ['/admin/food/orders', 'Food orders', 'newFood', ClipboardList],
     ['/admin/food/restaurants', 'Restaurants', null, Store],
+    ['/admin/food/requests', 'Dish requests', 'foodRequests', Inbox],
+    ['/admin/food/applications', 'New restaurants', 'foodApps', Store],
     ['/admin/food/payouts', 'Payouts', null, HandCoins],
     ['/admin/food/coupons', 'Coupons', null, TicketPercent],
     ['/admin/food/settings', 'Food settings', null, SlidersHorizontal],
@@ -61,6 +67,17 @@ const NAV = {
     ['/admin/support-replies', 'Quick replies', null, MessageSquareText],
     ['/admin/support-report', 'Report', null, BarChart3],
     ['/admin/rider-issues', 'Rider issues', null, Bike],
+  ],
+  // Riders (updates 119–123): sign-ups from the Partner app, who is online, each day's delivery times.
+  // Approve (one place for everyone who asked to join): riders from the Partner app, restaurants from the Restaurant app.
+  join: [
+    ['/admin/join', 'Riders', 'riderApps', Bike],
+    ['/admin/join/restaurants', 'Restaurants', 'foodApps', Store],
+  ],
+  delivery: [
+    ['/admin/riders', 'Riders', null, Bike],
+    ['/admin/riders/times', 'Delivery times', null, CalendarClock],
+    ['/admin/riders/pay', 'Pay', null, HandCoins],
   ],
   books: [
     ['/admin/books', 'Home', null, BookOpen],
@@ -78,13 +95,25 @@ const NAV = {
     ['/admin/settings', 'Settings', null, Settings],
   ],
 }
+// Phone: these sit in the bottom bar of each part, the rest open from "More".
+const BOTTOM = {
+  grocery: ['/admin', '/admin/orders', '/admin/delivery', '/admin/products'],
+  food: ['/admin/food', '/admin/food/orders', '/admin/food/restaurants', '/admin/food/payouts'],
+  support: ['/admin/support', '/admin/complaints', '/admin/support-replies', '/admin/support-report'],
+  join: ['/admin/join', '/admin/join/restaurants'],
+  delivery: ['/admin/riders', '/admin/riders/times', '/admin/riders/pay'],
+  app: NAV.app.slice(0, 4).map(([to]) => to),
+  books: ['/admin/books', '/admin/books/day', '/admin/books/expenses', '/admin/books/balance'],
+}
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
   if (pathname.startsWith('/admin/books')) return 'books'
+  if (pathname.startsWith('/admin/riders')) return 'delivery'
+  if (pathname.startsWith('/admin/join')) return 'join'
   if (pathname.startsWith('/admin/support') || pathname === '/admin/complaints' || pathname === '/admin/rider-issues') return 'support'
   if (pathname === '/admin/app' || pathname.startsWith('/admin/app/') || pathname.startsWith('/admin/settings') || pathname.startsWith('/admin/activity')) return 'app'
   return 'grocery'
@@ -140,7 +169,7 @@ export function OwnerOnly({ children }) {
 }
 
 // Pages whose menu link is lit only on that exact address (their sub-pages have their own links).
-const EXACT = ['/admin', '/admin/food', '/admin/app', '/admin/books']
+const EXACT = ['/admin', '/admin/riders', '/admin/join', '/admin/food', '/admin/app', '/admin/books']
 const TITLE = { Home: null, 'Food home': 'Food', Inbox: 'Support' }
 
 // The icon of the menu page this address belongs to (shown in a coloured tile next to the title).
@@ -158,7 +187,9 @@ const TONE = { food: 'red' }
 const ART = {
   grocery: ['/download/why-grocery.jpg', 'Orders, products and the day’s deliveries.'],
   food: ['/download/why-food.jpg', 'Restaurants, food orders and payouts.'],
+  join: ['/download/why-fast.jpg', 'Riders and restaurants who asked to join.'],
   support: ['/app-banners/share-and-earn.jpg', 'Every customer problem in one inbox.'],
+  delivery: ['/download/why-fast.jpg', 'Who is online, delivery times and pay.'],
   app: ['/app-banners/fresh-groceries.jpg', 'Banners, notifications and app updates.'],
   books: ['/download/why-pay.jpg', 'Money in, money out, every day.'],
 }
@@ -185,6 +216,9 @@ function AdminShell({ email, role }) {
   useLiveCheck(ordersCheck, refreshStats, { fullEvery: 60_000 })
   const { data: newFood, refresh: refreshFood } = useData(foodNewCount)
   const { data: support, refresh: refreshSupport } = useData(supportCounts)
+  const { data: foodReq, refresh: refreshFoodReq } = useData(foodRequestsWaiting)
+  const { data: foodApps, refresh: refreshFoodApps } = useData(restaurantApplicationsWaiting)
+  const { data: riderApps, refresh: refreshRiderApps } = useData(riderApplicationsWaiting)
   // New food orders and help requests show on the switch from any page; checked every 20 seconds while the
   // tab is open.
   useEffect(() => {
@@ -192,9 +226,12 @@ function AdminShell({ email, role }) {
       if (document.visibilityState !== 'visible') return
       refreshFood()
       refreshSupport()
+      refreshFoodReq()
+      refreshFoodApps()
+      refreshRiderApps()
     }, 20_000)
     return () => clearInterval(t)
-  }, [refreshFood, refreshSupport])
+  }, [refreshFood, refreshSupport, refreshFoodReq, refreshFoodApps, refreshRiderApps])
   const { data: approvals, refresh: refreshApprovals } = useData(() => (role === 'owner' ? pendingChangeCount() : Promise.resolve(0)), [role])
   useEffect(() => {
     if (role !== 'owner') return undefined
@@ -207,12 +244,12 @@ function AdminShell({ email, role }) {
   // Any page change closes the pages sheet.
   useEffect(() => setSheet(false), [pathname])
 
-  const counts = { ...stats, newFood: newFood ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
+  const counts = { ...stats, newFood: newFood ?? 0, foodRequests: foodReq ?? 0, foodApps: foodApps ?? 0, riderApps: riderApps ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
   const allowed = ([to]) => !hiddenHere(to) && (role === 'owner' || (role === 'viewer' ? VIEWER_PAGES.includes(to) : !OWNER_ONLY.includes(to)))
   const sections = SECTIONS.filter(([key]) => NAV[key].some(allowed))
   const section = sectionOf(pathname)
   const nav = NAV[section].filter(allowed)
-  const sectionCount = { grocery: counts.newOrders ?? 0, food: counts.newFood, support: counts.supportOpen + (counts.openComplaints ?? 0), app: 0, books: 0 }
+  const sectionCount = { grocery: counts.newOrders ?? 0, food: counts.newFood + counts.foodRequests + counts.foodApps, support: counts.supportOpen + (counts.openComplaints ?? 0), join: counts.riderApps + counts.foodApps, delivery: 0, app: 0, books: 0 }
   const title = titleOf(pathname, section)
   const TitleIcon = iconOf(pathname, section)
   // The part's first page: its home, or the first page this login has when the home is not here.
@@ -225,6 +262,8 @@ function AdminShell({ email, role }) {
     ['/admin/food/orders', counts.newFood],
     ['/admin/support', counts.supportOpen],
     ['/admin/complaints', counts.openComplaints ?? 0],
+    ['/admin/join', counts.riderApps],
+    ['/admin/food/requests', counts.foodRequests],
   ].filter(([to, n]) => n > 0 && allowed([to]))
   const bell = waiting.reduce((n, [, k]) => n + k, 0)
   const toggleSound = () => {
@@ -385,8 +424,9 @@ function SectionHero({ section, counts, allowed }) {
   const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   const chips = {
     grocery: [['/admin/orders', counts.newOrders, 'new orders', ClipboardList], ['/admin/products', counts.outOfStock, 'out of stock', Package], ['/admin/complaints', counts.openComplaints, 'complaints', MessageSquareWarning]],
-    food: [['/admin/food/orders', counts.newFood, 'new food orders', ClipboardList]],
+    food: [['/admin/food/orders', counts.newFood, 'new food orders', ClipboardList], ['/admin/food/requests', counts.foodRequests, 'dish requests', Inbox], ['/admin/food/applications', counts.foodApps, 'new restaurants', Store]],
     support: [['/admin/support', counts.supportOpen, 'open requests', Inbox], ['/admin/complaints', counts.openComplaints, 'website complaints', MessageSquareWarning]],
+    join: [['/admin/join', counts.riderApps, 'riders waiting', Bike], ['/admin/join/restaurants', counts.foodApps, 'restaurants waiting', Store]],
   }[section] ?? []
   const shown = chips.filter(([to]) => allowed([to]))
   return (

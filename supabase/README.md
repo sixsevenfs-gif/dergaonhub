@@ -144,8 +144,9 @@ Pay-now UPI orders get their confirmation from you after the payment check. One 
    phone number for the store. It must not be in use on the WhatsApp app (a new SIM is simplest).
 2. **Message templates → Create**, category **Utility**, type **Default**, language **English**,
    variables **Number**, these three (`{{1}}` name, `{{2}}` order number, `{{3}}` / `{{4}}` as shown):
-   - `order_confirmed`: Hello {{1}}, your Jholzo order #{{2}} is confirmed ✅ It will be delivered {{3}}. Total: {{4}}. We will call you once before packing your order. For help, call or WhatsApp us at 9181061864. Thank you for shopping with Jholzo!
-   - `rider_on_the_way`: Hello {{1}}, our rider has left with your Jholzo order #{{2}} 🛵 You will get it in 10–15 minutes. Please keep {{3}} ready. For help, call us at 9181061864.
+   - `order_confirmed`: Hello {{1}}, your Jholzo order #{{2}} is confirmed ✅ It will reach you {{3}}. Total: {{4}}. Our rider will call you on the way. For help, call 9101505612 or WhatsApp 9531057743. Thank you for shopping with Jholzo! 💚
+     (`{{3}}` is "within 30–45 minutes" for today, or "tomorrow between 9 AM and 8 PM" for a later day.)
+   - `rider_on_the_way`: Hello {{1}}, our rider has left with your Jholzo order #{{2}} 🛵 It will reach you in 10–15 minutes. Please keep {{3}} ready. For help, call 9101505612.
    - `order_delivered` (the bill): Hello {{1}}, your Jholzo order #{{2}} has been delivered ✅ / 🧾 Bill: {{3}} /
      Total: {{4}} / Paid: {{5}} / Thank you for shopping with Jholzo! 💚 / Any issue with your order? Report it here:
      https://jholzo.com/report/{{6}} / Download your bill (PDF): https://jholzo.com/bill/{{7}} / Continue shopping
@@ -182,7 +183,7 @@ and sends broadcasts (one approved template to many numbers, leaving out people 
    ```
 3. Templates (WhatsApp Manager → Manage templates → Create), language English:
    - `order_cancelled` (Utility): Hello {{1}}, your Jholzo order #{{2}} has been cancelled. Reason: {{3}}. If you paid
-     online, the money will come back to you. For help, call or WhatsApp us at 9181061864.
+     online, the money will come back to you. For help, call 9101505612 or WhatsApp 9531057743.
    - `jholzo_app_launch` (Marketing, Image header): Hi {{1}}, the Jholzo app is here! … with two Visit website buttons
      (Google Play, App Store) and a Marketing opt-out button.
    - `jholzo_one_rupee_deal` (Marketing, Image header): Hi {{1}}, today's ₹1 deal is live! Get {{2}} for just ₹1 with

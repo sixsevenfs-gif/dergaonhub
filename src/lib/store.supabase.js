@@ -1223,8 +1223,11 @@ export async function partnerSession() {
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
   if (!user) return { email: '', role: '' }
-  const [isAdmin, isRider] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_rider').then(check)])
-  const role = isAdmin ? 'admin' : isRider ? 'rider' : ''
+  const [isAdmin, isRider, isRest] = await Promise.all([
+    sb.rpc('is_admin').then(check), sb.rpc('is_rider').then(check),
+    sb.rpc('is_restaurant').then((r) => r.data === true), // update 115; false before it
+  ])
+  const role = isAdmin ? 'admin' : isRider ? 'rider' : isRest ? 'restaurant' : ''
   partnerAppUser(role ? user.id : '') // Jholzo Partner app: its order alerts must belong to this login
   return { email: user.email, userId: user.id, role }
 }
@@ -1238,6 +1241,38 @@ export async function partnerSignIn(email, password) {
     partnerAppSignedOut()
     ready = null
     fail('This login is not a delivery partner.')
+  }
+  notify()
+  return s
+}
+
+/* ---------- restaurant login by phone OTP (update 115) ---------- */
+
+/** Sends the OTP, only to a number the owner added as a restaurant login. { sent } or { skip } (no SMS: staging). */
+export async function restaurantOtpSend(phone) {
+  await session()
+  const ok = await sb.rpc('restaurant_phone_ok', { p_phone: cleanPhone(phone) })
+  if (ok.error) fail(/restaurant_phone_ok|schema cache|does not exist/i.test(ok.error.message) ? 'Restaurant login is not ready yet. Please call Jholzo.' : ok.error.message)
+  if (ok.data !== true) fail('This number is not added for any restaurant. Please call Jholzo to add it.')
+  const res = await otpCall({ action: 'send', phone: cleanPhone(phone) })
+  if (res?.skip) return { skip: true }
+  if (!res?.sent) fail(res?.error || 'Could not send the OTP. Please try again.')
+  return res
+}
+
+/** Checks the OTP (none when the send said skip), then logs this page and the Partner app in as the restaurant. */
+export async function restaurantOtpLogin(phone, code, skip = false) {
+  if (!skip) await verifyOtp(phone, code)
+  const res = await otpCall({ action: 'restaurant_login', phone: cleanPhone(phone) })
+  if (!res?.email || !res?.password) fail(res?.error || (skip ? 'OTP SMS is off right now. Please call Jholzo.' : 'Could not log in. Please try again.'))
+  check(await sb.auth.signInWithPassword({ email: res.email, password: res.password }))
+  await linkPartnerApp(res.email, res.password) // only inside the Jholzo Partner app: its login for order alerts
+  const s = await partnerSession()
+  if (s.role !== 'restaurant') {
+    await sb.auth.signOut()
+    partnerAppSignedOut()
+    ready = null
+    fail('This number is switched off. Please call Jholzo.')
   }
   notify()
   return s

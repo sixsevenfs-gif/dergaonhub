@@ -11,6 +11,13 @@
 //     Food Rescue waves { rescue, wave } (only phones whose app has the rescue screen).
 //  4. New orders for the Partner app (update 083), from database triggers: { partner: 'orders' | 'food_orders', id, event }.
 //     A silent, high-priority message wakes the riders' Partner apps; the app itself reads the orders and rings.
+//  6. Update 115/116: a food order the customer confirmed, for its restaurant's phones: { restaurant: <food order id>, ring },
+//     and { restaurant_cancel: <id> } when an order it accepted is cancelled. iPhone app topic: APNS_RESTAURANT_BUNDLE_ID
+//     (optional, default com.jholzo.restaurant).
+//  7. Update 120: the Jholzo Partner iPhone app (topic APNS_PARTNER_BUNDLE_ID, default com.jholzo.partner) gets new orders
+//     as Time-Sensitive alerts with Jholzo's sound; untaken food orders ring again { partner, id, event: 'again', ring }
+//     (iPhones only; Android repeats by itself). Only available riders ring (online in the new app, or not using it);
+//     when nobody is available, everyone. { rider_watch: {kind, id} }: one gentle note that the customer is watching.
 //
 // Deploy:  npx supabase functions deploy push-notify --no-verify-jwt --project-ref <ref> --use-api
 // Secrets: FCM_SERVICE_ACCOUNT = the whole JSON key of a Firebase service account (Android)
@@ -210,14 +217,20 @@ function appleToken(mode: 'use' | 'reread' | 'renew' = 'use'): Promise<string> {
   return apple
 }
 
-async function sendIos(token: string, env: string, n: Note, retry = true): Promise<Result> {
+// Update 116: the Jholzo Restaurant app is its own bundle (same .p8 key, other topic), and its order alerts are
+// Time-Sensitive with Jholzo's own sound and an Accept button (category NEW_ORDER).
+type IosExtra = { topic?: string; aps?: Record<string, unknown>; data?: Record<string, unknown> }
+const RESTAURANT_TOPIC = () => Deno.env.get('APNS_RESTAURANT_BUNDLE_ID') ?? 'com.jholzo.restaurant'
+const PARTNER_TOPIC = () => Deno.env.get('APNS_PARTNER_BUNDLE_ID') ?? 'com.jholzo.partner'
+
+async function sendIos(token: string, env: string, n: Note, retry = true, x: IosExtra = {}): Promise<Result> {
   if (!Deno.env.get('APNS_KEY') || !Deno.env.get('APNS_KEY_ID')) return { r: 'fail', why: 'The APNS_KEY / APNS_KEY_ID secrets are not set in Supabase.' }
   const host = env === 'dev' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
   const res = await fetch(`${host}/3/device/${token}`, {
     method: 'POST',
     headers: {
       authorization: `bearer ${await appleToken()}`,
-      'apns-topic': Deno.env.get('APNS_BUNDLE_ID') ?? 'com.jholzo.app',
+      'apns-topic': x.topic ?? Deno.env.get('APNS_BUNDLE_ID') ?? 'com.jholzo.app',
       'apns-push-type': 'alert',
       'apns-priority': '10',
       ...(n.tag ? { 'apns-collapse-id': n.tag.slice(0, 64) } : {}),
@@ -225,10 +238,11 @@ async function sendIos(token: string, env: string, n: Note, retry = true): Promi
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      aps: { alert: { title: n.title, body: n.body }, sound: 'default', 'thread-id': n.channel, ...(n.image ? { 'mutable-content': 1 } : {}) },
+      aps: { alert: { title: n.title, body: n.body }, sound: 'default', 'thread-id': n.channel, ...(n.image ? { 'mutable-content': 1 } : {}), ...(x.aps ?? {}) },
       link: n.link,
       kind: n.kind,
       ...(n.image ? { image: n.image } : {}),
+      ...(x.data ?? {}),
     }),
   })
   if (res.ok) return { r: 'ok' }
@@ -236,7 +250,7 @@ async function sendIos(token: string, env: string, n: Note, retry = true): Promi
   // The token was refused as old or too new: once more with the shared one (renewed if it is old).
   if (retry && /TooManyProviderTokenUpdates|ExpiredProviderToken|InvalidProviderToken/.test(text)) {
     await appleToken(/ExpiredProviderToken/.test(text) ? 'renew' : 'reread')
-    return sendIos(token, env, n, false)
+    return sendIos(token, env, n, false, x)
   }
   const gone = res.status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/.test(text)
   return { r: gone ? 'gone' : 'fail', why: `Apple ${res.status}: ${text.slice(0, 160)}` }
@@ -385,18 +399,30 @@ async function supportAnswer(id: string) {
 
 // The same people partner_alerts() shows the order to. Food nobody took: every active rider and the owner. Grocery:
 // the owner when it is new; once confirmed, its rider, or every rider while nobody has it.
-async function partnerAlert(table: string, id: string, event: string) {
+async function partnerAlert(table: string, id: string, event: string, ring = 1) {
   if (!['orders', 'food_orders'].includes(table) || !UUID.test(id) || !/^[a-z]{1,12}$/.test(event)) return json({ error: 'bad request' }, 400)
-  const [o] = await (await db(`${table}?id=eq.${id}&select=id,status,rider_id,created_at${table === 'orders' ? ',dispatch' : ''}`)).json()
+  const [o] = await (await db(`${table}?id=eq.${id}&select=id,order_number,area,total,status,rider_id,created_at${table === 'orders' ? ',dispatch' : ',restaurant_name'}`)).json()
   if (!o) return json({ error: 'order not found' }, 404)
   if (!['placed', 'confirmed'].includes(o.status) || Date.now() - new Date(o.created_at).getTime() > 20 * 3_600_000) return json({ skipped: 'not open' })
   const claim = await db('push_sent', {
     method: 'POST',
     headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-    body: JSON.stringify({ key: `partner:${table}:${id}:${event}:${o.rider_id ?? ''}` }),
+    body: JSON.stringify({ key: `partner:${table}:${id}:${event}:${o.rider_id ?? ''}${ring > 1 ? `:${ring}` : ''}` }),
   })
   if (!claim.ok || (await claim.json()).length === 0) return json({ skipped: 'already sent' })
-  const riders = async () => ((await (await db('riders?active=is.true&role=eq.rider&select=user_id')).json()) as { user_id: string }[]).map((r) => r.user_id)
+  // Update 120: riders who use the new apps ring only while online; when nobody is available, everyone rings.
+  // Update 128: "online" counts only with a sign from the app in the last 4 minutes (a closed app is not available).
+  const riders = async () => {
+    let res = await db('riders?active=is.true&role=eq.rider&select=user_id,uses_app,online,last_seen,online_at')
+    if (!res.ok) res = await db('riders?active=is.true&role=eq.rider&select=user_id')
+    const all = (await res.json()) as { user_id: string; uses_app?: boolean; online?: boolean; last_seen?: string; online_at?: string }[]
+    const fresh = (r: { last_seen?: string; online_at?: string }) => {
+      const at = r.last_seen ?? r.online_at
+      return !!at && Date.now() - new Date(at).getTime() < 4 * 60_000
+    }
+    const free = all.filter((r) => !r.uses_app || (r.online && fresh(r)))
+    return (free.length ? free : all).map((r) => r.user_id)
+  }
   const owners = async () => ((await (await db('admins?select=user_id')).json()) as { user_id: string }[]).map((r) => r.user_id)
   const users = new Set<string>()
   if (table === 'food_orders') {
@@ -411,17 +437,133 @@ async function partnerAlert(table: string, id: string, event: string) {
   const ids = [...users].filter((u) => UUID.test(u))
   if (!ids.length) return json({ sent: 0 })
   const res = await db(`device_tokens?app=eq.partner&user_id=in.(${ids.join(',')})&select=token,platform,env`)
-  const targets: Target[] = res.ok ? await res.json() : []
-  // Data only (no notification for Android to show by itself), high priority so it wakes a sleeping phone at once;
-  // after 5 minutes it is no news any more.
+  let targets: Target[] = res.ok ? await res.json() : []
+  if (!Array.isArray(targets)) targets = []
+  if (ring > 1) targets = targets.filter((t) => t.platform === 'ios')
+  // Android: data only (the app rings itself), high priority so it wakes a sleeping phone at once; after 5 minutes it
+  // is no news any more. iPhone: a Time-Sensitive alert with Jholzo's sound (update 120).
   const kind = table === 'food_orders' ? 'food' : 'grocery'
-  return json({ riders: ids.length, ...(await sendAll(Array.isArray(targets) ? targets : [], (t) => fcm({
-    token: t.token,
-    data: { type: 'new_order', kind, id, event },
-    android: { priority: 'HIGH', ttl: '300s' },
-  }))) })
+  const note: Note = {
+    title: ring > 1 ? `🔔 Order #${o.order_number} still needs a rider (${ring})` : kind === 'food' ? `🛵 New food order #${o.order_number}` : `🛵 Grocery order #${o.order_number}`,
+    body: `${kind === 'food' ? `${o.restaurant_name ?? 'Restaurant'} → ` : ''}${o.area || 'Dergaon'} · ${rupee(Number(o.total ?? 0))}. Tap to take it.`,
+    link: '', kind: 'rider_order', channel: 'orders', tag: `rider-${o.order_number}`, expiresAt: Date.now() + 10 * 60_000,
+  }
+  return json({ riders: ids.length, ...(await sendAll(targets, (t) => t.platform === 'ios'
+    ? sendIos(t.token, t.env, note, true, {
+        topic: PARTNER_TOPIC(),
+        aps: { sound: 'order.caf', 'interruption-level': 'time-sensitive', category: 'RIDER_ORDER', 'relevance-score': 1 },
+        data: { order_kind: kind, order_id: id, order_no: String(o.order_number) },
+      })
+    : fcm({
+        token: t.token,
+        data: { type: 'new_order', kind, id, event },
+        android: { priority: 'HIGH', ttl: '300s' },
+      }))) })
 }
 
+// Update 120: the customer opened the live map. One gentle note to the rider's iPhone app, with a safety line.
+async function riderWatch(kind: string, id: string) {
+  if (!['food', 'grocery'].includes(kind) || !UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const table = kind === 'food' ? 'food_orders' : 'orders'
+  const [o] = await (await db(`${table}?id=eq.${id}&select=order_number,rider_id`)).json()
+  if (!o?.rider_id) return json({ skipped: 'no rider' })
+  const claim = await db('push_sent', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify({ key: `rider_watch:${id}` }),
+  })
+  if (!claim.ok || (await claim.json()).length === 0) return json({ skipped: 'already sent' })
+  const res = await db(`device_tokens?app=eq.partner&platform=eq.ios&user_id=eq.${o.rider_id}&select=token,platform,env`)
+  const targets: Target[] = res.ok ? await res.json() : []
+  const note: Note = {
+    title: `👀 Customer is watching #${o.order_number} on the map`,
+    body: 'They can see you coming. Go quickly, but ride safe and follow traffic rules.',
+    link: '', kind: 'rider_watch', channel: 'orders', tag: `watch-${o.order_number}`, expiresAt: Date.now() + 15 * 60_000,
+  }
+  return json(await sendAll(Array.isArray(targets) ? targets : [], (t) => sendIos(t.token, t.env, note, true, {
+    topic: PARTNER_TOPIC(), aps: { 'interruption-level': 'active' }, data: { order_kind: kind, order_id: id },
+  })))
+}
+
+// Update 115 / 116: a food order the customer confirmed rings the restaurant's own phones (its logins in
+// restaurant_logins): the Jholzo Restaurant app (iPhone: Time-Sensitive alert with Jholzo's sound and an Accept
+// button; Android: a data message, the app rings itself) and the Partner app (data message). The database sends
+// ring 1 at once and rings 2–5 a minute apart while nobody answers (update 116).
+async function restaurantLogins(restaurantId: string): Promise<string[]> {
+  const rows = await (await db(`restaurant_logins?restaurant_id=eq.${restaurantId}&active=is.true&user_id=not.is.null&select=user_id`)).json()
+  return (Array.isArray(rows) ? rows : []).map((r: { user_id: string }) => r.user_id).filter((u: string) => UUID.test(u))
+}
+
+async function restaurantTargets(ids: string[]): Promise<(Target & { app: string })[]> {
+  if (!ids.length) return []
+  const res = await db(`device_tokens?app=in.(partner,restaurant)&user_id=in.(${ids.join(',')})&select=token,platform,env,app`)
+  const rows = res.ok ? await res.json() : []
+  return Array.isArray(rows) ? rows : []
+}
+
+async function restaurantAlert(id: string, ring: number) {
+  if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const n = Math.max(1, Math.min(9, Math.floor(ring) || 1))
+  const [o] = await (await db(`food_orders?id=eq.${id}&select=id,order_number,status,restaurant_id,restaurant_status,restaurant_bill,menu_total,created_at`)).json()
+  if (!o || !o.restaurant_id) return json({ error: 'order not found' }, 404)
+  if (!['placed', 'confirmed'].includes(o.status) || o.restaurant_status
+      || Date.now() - new Date(o.created_at).getTime() > 20 * 3_600_000) return json({ skipped: 'not open' })
+  const claim = await db('push_sent', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify({ key: n === 1 ? `restaurant:${id}` : `restaurant:${id}:${n}` }),
+  })
+  if (!claim.ok || (await claim.json()).length === 0) return json({ skipped: 'already sent' })
+  const ids = await restaurantLogins(o.restaurant_id)
+  const targets = await restaurantTargets(ids)
+  if (!targets.length) return json({ sent: 0 })
+  const items = await (await db(`food_order_items?order_id=eq.${id}&from_store=is.false&select=name,variant,qty`)).json()
+  const dishes = (Array.isArray(items) ? items : []).map((i: any) => `${i.qty} × ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join(', ')
+  const bill = Math.round(Number(o.restaurant_bill ?? o.menu_total ?? 0))
+  const note: Note = {
+    title: n === 1 ? `🔔 New order #${o.order_number}` : `🔔 Order #${o.order_number} is waiting (${n})`,
+    body: `${dishes || 'New order'} · your bill ${rupee(bill)}. Tap Accept.`,
+    link: '', kind: 'restaurant_order', channel: 'orders', tag: `rorder-${o.order_number}`,
+    expiresAt: Date.now() + 10 * 60_000,
+  }
+  return json({ logins: ids.length, ring: n, ...(await sendAll(targets, (t) => {
+    const app = (t as Target & { app: string }).app
+    if (app === 'restaurant' && t.platform === 'ios') {
+      return sendIos(t.token, t.env, note, true, {
+        topic: RESTAURANT_TOPIC(),
+        aps: { sound: 'order.caf', 'interruption-level': 'time-sensitive', category: 'NEW_ORDER', 'relevance-score': 1 },
+        data: { order_id: id, order_no: String(o.order_number) },
+      })
+    }
+    return fcm({
+      token: t.token,
+      data: { type: 'new_order', kind: 'food', id, event: 'restaurant', ring: String(n) },
+      android: { priority: 'HIGH', ttl: '300s' },
+    })
+  })) })
+}
+
+// Update 116: an order the restaurant accepted was cancelled: "Stop cooking".
+async function restaurantCancel(id: string) {
+  if (!UUID.test(id)) return json({ error: 'bad request' }, 400)
+  const [o] = await (await db(`food_orders?id=eq.${id}&select=id,order_number,status,restaurant_id`)).json()
+  if (!o || o.status !== 'cancelled' || !o.restaurant_id) return json({ skipped: 'not cancelled' })
+  const claim = await db('push_sent', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+    body: JSON.stringify({ key: `restaurant_cancel:${id}` }),
+  })
+  if (!claim.ok || (await claim.json()).length === 0) return json({ skipped: 'already sent' })
+  const targets = (await restaurantTargets(await restaurantLogins(o.restaurant_id))).filter((t) => t.app === 'restaurant')
+  const note: Note = {
+    title: `❌ Order #${o.order_number} cancelled`,
+    body: 'Stop cooking this order. Jholzo will call you if anything is needed.',
+    link: '', kind: 'restaurant_cancel', channel: 'orders', tag: `rcancel-${o.order_number}`,
+  }
+  return json(await sendAll(targets, (t) => t.platform === 'ios'
+    ? sendIos(t.token, t.env, note, true, { topic: RESTAURANT_TOPIC(), aps: { sound: 'order.caf', 'interruption-level': 'time-sensitive' }, data: { order_id: id } })
+    : fcm({ token: t.token, data: { type: 'order_cancelled', id }, android: { priority: 'HIGH', ttl: '600s' } })))
+}
 
 /* ---------- 5. rider issues and Food Rescue (update 103) ---------- */
 
@@ -524,7 +666,10 @@ Deno.serve(async (req) => {
     if (body.campaign) return await campaign(req, String(body.campaign))
     if (body.scheduled) return await scheduled(String(body.scheduled))
     if (body.support_message) return await supportAnswer(String(body.support_message))
-    if (body.partner) return await partnerAlert(String(body.partner), String(body.id ?? ''), String(body.event ?? ''))
+    if (body.partner) return await partnerAlert(String(body.partner), String(body.id ?? ''), String(body.event ?? ''), Math.max(1, Math.min(9, Math.floor(Number(body.ring ?? 1)) || 1)))
+    if (body.rider_watch) return await riderWatch(String(body.rider_watch.kind ?? ''), String(body.rider_watch.id ?? ''))
+    if (body.restaurant) return await restaurantAlert(String(body.restaurant), Number(body.ring ?? 1))
+    if (body.restaurant_cancel) return await restaurantCancel(String(body.restaurant_cancel))
     if (body.cancel_code) return await cancelCode(String(body.cancel_code))
     if (body.door_call) return await doorCall(String(body.door_call.kind ?? ''), String(body.door_call.id ?? ''))
     if (body.rescue) return await rescueWave(String(body.rescue), Number(body.wave ?? 1))

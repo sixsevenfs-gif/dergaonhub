@@ -4,6 +4,7 @@ import { store } from './store.js'
 import { CUISINES, DAYS, DEALS, FOOD_TYPES, PAY_WHEN, waNumber } from './meta.js'
 import { Area, Button, Chips, Field, Num, Section, Text, Toggle } from './ui.jsx'
 import { CoverPhotos, SinglePhoto } from './Photos.jsx'
+import RestaurantLogins from './RestaurantLogins.jsx'
 
 const QUICK_MINUTES = ['10', '15', '20', '30', '45']
 
@@ -268,6 +269,8 @@ export default function DetailsTab({ r, patch, toast, autoFocus, onDeleted }) {
         </Field>
         <Toggle checked={!!r.agreement_signed} onChange={(v) => patch('agreement_signed', v)} label="Agreement signed" hint="Keep a photo of the signed page under Papers." />
       </Section>
+
+      <RestaurantLogins restaurantId={r.id} toast={toast} />
 
       <Section title="Notes" icon={StickyNote}>
         <Area rows={4} value={r.notes} onChange={(v) => patch('notes', v)} placeholder="Anything to remember: what they said, when to go back, special dishes ..." />

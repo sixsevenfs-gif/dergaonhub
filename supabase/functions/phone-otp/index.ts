@@ -296,6 +296,125 @@ Deno.serve(async (req) => {
       return json({ verified: false, error }, 400)
     }
 
+    // Restaurant app (update 115): after 'verify', this number's restaurant login gets a password login of its own,
+    // so the Jholzo Partner app can keep ringing for it. The page signs in with the reply; nothing else keeps it.
+    if (action === 'restaurant_login') {
+      const { data: login } = await db.from('restaurant_logins').select('id, restaurant_id, name, user_id, active')
+        .eq('phone', phone).eq('active', true).maybeSingle()
+      if (!login) return json({ error: 'This number is not a restaurant login. Please call Jholzo.' }, 400)
+      const { data: store } = await db.from('store_settings').select('name, otp_required').eq('id', 1).maybeSingle()
+      const testNoOtp = store?.name === 'Jholzo TEST' && store?.otp_required === false // staging only: no SMS there
+      if (!testNoOtp) {
+        const { data: fresh } = await db.from('verified_phones').select('verified_at')
+          .eq('user_id', userId).eq('phone', phone).gte('verified_at', new Date(Date.now() - 5 * 60_000).toISOString()).maybeSingle()
+        if (!fresh) return json({ error: 'Verify the OTP first.' }, 400)
+      }
+      const email = `r${phone}@restaurants.jholzo.com`
+      const bytes = crypto.getRandomValues(new Uint8Array(24))
+      const password = btoa(String.fromCharCode(...bytes)).replace(/[^A-Za-z0-9]/g, '') + 'Aa1'
+      let uid = ''
+      const { data: found } = await db.rpc('restaurant_user_by_email', { p_email: email })
+      if (found) {
+        const { error } = await db.auth.admin.updateUserById(String(found), { password, email_confirm: true })
+        if (error) throw error
+        uid = String(found)
+      } else {
+        const { data: made, error } = await db.auth.admin.createUser({
+          email, password, email_confirm: true, user_metadata: { name: login.name || 'Restaurant', restaurant: true },
+        })
+        if (error || !made.user) throw error ?? new Error('Could not make the login.')
+        uid = made.user.id
+      }
+      await db.from('restaurant_logins').update({ user_id: uid, last_seen: new Date().toISOString() }).eq('id', login.id)
+      // The same OTP can't be used again.
+      await db.from('verified_phones').update({ verified_at: new Date(Date.now() - 86_400_000).toISOString() })
+        .eq('user_id', userId).eq('phone', phone)
+      return json({ email, password })
+    }
+
+    // Restaurant app, new restaurants (update 118): an OTP-verified number that is not a restaurant login yet gets a
+    // login of its own (same kind as above) that can only fill its application. Approving the application in Admin
+    // turns that same login into the restaurant's login.
+    if (action === 'restaurant_apply_login') {
+      const { data: login } = await db.from('restaurant_logins').select('id').eq('phone', phone).eq('active', true).maybeSingle()
+      if (login) return json({ error: 'This number is already a Jholzo restaurant login. Tap "Log in" instead.' }, 400)
+      const { data: store } = await db.from('store_settings').select('name, otp_required').eq('id', 1).maybeSingle()
+      const testNoOtp = store?.name === 'Jholzo TEST' && store?.otp_required === false // staging only: no SMS there
+      if (!testNoOtp) {
+        const { data: fresh } = await db.from('verified_phones').select('verified_at')
+          .eq('user_id', userId).eq('phone', phone).gte('verified_at', new Date(Date.now() - 5 * 60_000).toISOString()).maybeSingle()
+        if (!fresh) return json({ error: 'Verify the OTP first.' }, 400)
+      }
+      const email = `r${phone}@restaurants.jholzo.com`
+      const bytes = crypto.getRandomValues(new Uint8Array(24))
+      const password = btoa(String.fromCharCode(...bytes)).replace(/[^A-Za-z0-9]/g, '') + 'Aa1'
+      let uid = ''
+      const { data: found } = await db.rpc('restaurant_user_by_email', { p_email: email })
+      if (found) {
+        const { error } = await db.auth.admin.updateUserById(String(found), { password, email_confirm: true })
+        if (error) throw error
+        uid = String(found)
+      } else {
+        const { data: made, error } = await db.auth.admin.createUser({
+          email, password, email_confirm: true, user_metadata: { name: 'New restaurant', restaurant: true },
+        })
+        if (error || !made.user) throw error ?? new Error('Could not make the login.')
+        uid = made.user.id
+      }
+      const { error: startError } = await db.rpc('restaurant_application_start', { p_phone: phone, p_user: uid })
+      if (startError) return json({ error: /does not exist|Could not find/i.test(startError.message) ? 'Joining from the app is not open yet. Please call Jholzo.' : startError.message }, 400)
+      await db.from('verified_phones').update({ verified_at: new Date(Date.now() - 86_400_000).toISOString() })
+        .eq('user_id', userId).eq('phone', phone)
+      return json({ email, password })
+    }
+
+    // Jholzo Partner iPhone app (update 119). rider_login: the number of an active rider (also old riders, who log in
+    // with email + password elsewhere) is signed in to that same login; its password is never changed. A number that
+    // only has a sign-up is signed in to the sign-up. rider_apply_login: a new number gets a login that can only fill
+    // its own sign-up. Both answer with a session (access + refresh token), made through a one-time magic link.
+    if (action === 'rider_login' || action === 'rider_apply_login') {
+      const { data: store } = await db.from('store_settings').select('name, otp_required').eq('id', 1).maybeSingle()
+      const testNoOtp = store?.name === 'Jholzo TEST' && store?.otp_required === false // staging only: no SMS there
+      if (!testNoOtp) {
+        const { data: fresh } = await db.from('verified_phones').select('verified_at')
+          .eq('user_id', userId).eq('phone', phone).gte('verified_at', new Date(Date.now() - 5 * 60_000).toISOString()).maybeSingle()
+        if (!fresh) return json({ error: 'Verify the OTP first.' }, 400)
+      }
+      const { data: riderUser } = await db.rpc('rider_user_by_phone', { p_phone: phone })
+      let uid = riderUser ? String(riderUser) : ''
+      let applying = false
+      if (action === 'rider_apply_login' && uid) return json({ error: 'This number is already a Jholzo rider. Go back and tap Log in.' }, 400)
+      if (!uid) {
+        const { data: app } = await db.from('rider_applications').select('user_id').eq('phone', phone).maybeSingle()
+        if (!app && action === 'rider_login') return json({ error: 'This number is not a Jholzo rider yet. Go back and tap "Become a Jholzo rider".' }, 400)
+        const email = `p${phone}@riders.jholzo.com`
+        const { data: found } = await db.rpc('restaurant_user_by_email', { p_email: email })
+        if (found) uid = String(found)
+        else {
+          const { data: made, error } = await db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { name: 'New rider', rider: true } })
+          if (error || !made.user) throw error ?? new Error('Could not make the login.')
+          uid = made.user.id
+        }
+        const { error: startError } = await db.rpc('rider_application_start', { p_phone: phone, p_user: uid })
+        if (startError) return json({ error: /does not exist|Could not find/i.test(startError.message) ? 'Rider sign-up is not open yet. Please call Jholzo.' : startError.message }, 400)
+        applying = true
+      }
+      const { data: u, error: ue } = await db.auth.admin.getUserById(uid)
+      if (ue || !u.user?.email) return json({ error: 'This rider login has no email. Please call Jholzo.' }, 400)
+      const { data: link, error: le } = await db.auth.admin.generateLink({ type: 'magiclink', email: u.user.email })
+      if (le || !link?.properties?.hashed_token) throw le ?? new Error('Could not log in.')
+      const res = await fetch(`${url}/auth/v1/verify`, {
+        method: 'POST',
+        headers: { apikey: Deno.env.get('SUPABASE_ANON_KEY')!, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'magiclink', token_hash: link.properties.hashed_token }),
+      })
+      const session = await res.json()
+      if (!res.ok || !session?.access_token) return json({ error: 'Could not log in. Please try again.' }, 400)
+      await db.from('verified_phones').update({ verified_at: new Date(Date.now() - 86_400_000).toISOString() })
+        .eq('user_id', userId).eq('phone', phone)
+      return json({ session, applying })
+    }
+
     return json({ error: 'Unknown action.' }, 400)
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500)

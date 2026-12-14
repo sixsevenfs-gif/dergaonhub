@@ -51,6 +51,8 @@ import FoodRestaurant from './pages/admin/food/FoodRestaurant.jsx'
 import FoodPayouts from './pages/admin/food/FoodPayouts.jsx'
 import FoodSettings from './pages/admin/food/FoodSettings.jsx'
 import FoodCoupons from './pages/admin/food/FoodCoupons.jsx'
+import FoodRequests from './pages/admin/food/FoodRequests.jsx'
+import FoodApplications from './pages/admin/food/FoodApplications.jsx'
 import FoodDeleteOrders from './pages/admin/food/FoodDeleteOrders.jsx'
 import AdminNotifications from './pages/admin/app/AdminNotifications.jsx'
 import AdminWhatsApp from './pages/admin/app/AdminWhatsApp.jsx'
@@ -64,6 +66,10 @@ import SupportTicket from './pages/admin/support/SupportTicket.jsx'
 import SupportReplies from './pages/admin/support/SupportReplies.jsx'
 import SupportReport from './pages/admin/support/SupportReport.jsx'
 import RiderIssues from './pages/admin/support/RiderIssues.jsx'
+import RidersBoard from './pages/admin/delivery/RidersBoard.jsx'
+import DeliveryTimes from './pages/admin/delivery/DeliveryTimes.jsx'
+import RiderPay from './pages/admin/delivery/RiderPay.jsx'
+import JoinRequests from './pages/admin/delivery/JoinRequests.jsx'
 import BooksHome from './pages/admin/books/BooksHome.jsx'
 import BooksDay from './pages/admin/books/BooksDay.jsx'
 import BooksExpenses from './pages/admin/books/BooksExpenses.jsx'
@@ -170,6 +176,8 @@ export default function App() {
           <Route path="food/payouts" element={<OwnerOnly><FoodPayouts /></OwnerOnly>} />
           <Route path="food/settings" element={<OwnerOnly><FoodSettings /></OwnerOnly>} />
           <Route path="food/coupons" element={<FoodCoupons />} />
+          <Route path="food/requests" element={<FoodRequests />} />
+          <Route path="food/applications" element={<FoodApplications />} />
           <Route path="app" element={<OwnerOnly><AdminAppHome /></OwnerOnly>} />
           <Route path="app/notifications" element={<OwnerOnly><AdminNotifications /></OwnerOnly>} />
           <Route path="app/whatsapp" element={<OwnerOnly><AdminWhatsApp /></OwnerOnly>} />
@@ -182,6 +190,12 @@ export default function App() {
           <Route path="support-replies" element={<SupportReplies />} />
           <Route path="support-report" element={<OwnerOnly><SupportReport /></OwnerOnly>} />
           <Route path="rider-issues" element={<RiderIssues />} />
+          <Route path="riders" element={<RidersBoard />} />
+          <Route path="riders/signups" element={<Navigate to="/admin/join" replace />} />
+          <Route path="join" element={<OwnerOnly><JoinRequests kind="riders" /></OwnerOnly>} />
+          <Route path="join/restaurants" element={<OwnerOnly><JoinRequests kind="restaurants" /></OwnerOnly>} />
+          <Route path="riders/times" element={<DeliveryTimes />} />
+          <Route path="riders/pay" element={<OwnerOnly><RiderPay /></OwnerOnly>} />
           {/* Hisaab (update 090): only while BOOKS_ON (config.js). */}
           {BOOKS_ON && (
             <>

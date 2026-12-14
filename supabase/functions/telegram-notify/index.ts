@@ -5,7 +5,7 @@
 // Deploy:  npx supabase functions deploy telegram-notify --no-verify-jwt --project-ref <your project ref>
 // Secrets: npx supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... --project-ref <your project ref>
 //          (TELEGRAM_CHAT_ID can be several ids separated by commas, e.g. you and a rider.)
-import { appUserMessage, blockMessage, cancelMessage, foodCancelMessage, foodOrderMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
+import { appUserMessage, blockMessage, cancelMessage, foodCancelMessage, foodOrderMessage, foodRequestMessage, restaurantApplicationMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -120,6 +120,69 @@ async function appUser(loginId: string) {
 }
 
 
+// Update 117: a restaurant's menu request from the Jholzo Restaurant app, once each.
+async function foodRequest(id: string) {
+  if (!UUID.test(id)) return json({ error: 'Not found.' }, 404)
+  const [q] = await rows(`food_menu_requests?id=eq.${id}&select=*`)
+  if (!q) return json({ error: 'Not found.' }, 404)
+  if (Date.now() - new Date(q.created_at).getTime() > 15 * 60_000) return json({ sent: false, reason: 'old' })
+  if (!(await claim(`id=eq.${q.id}&tg_sent=eq.false`, { tg_sent: true }, 'food_menu_requests'))) return json({ sent: false, reason: 'already sent' })
+  const [r] = await rows(`food_restaurants?id=eq.${q.restaurant_id}&select=name`)
+  const results = await sendAll(foodRequestMessage(q, String(r?.name ?? '').trim()))
+  const sent = results.some((x) => x.ok)
+  if (!sent) await claim(`id=eq.${q.id}`, { tg_sent: false }, 'food_menu_requests')
+  return json({ sent, results })
+}
+
+// Update 118: a restaurant's application from the app, once per submit.
+async function restaurantApplication(id: string) {
+  if (!UUID.test(id)) return json({ error: 'Not found.' }, 404)
+  const [a] = await rows(`restaurant_applications?id=eq.${id}&select=*`)
+  if (!a || a.status !== 'submitted' || !a.submitted_at) return json({ sent: false, reason: 'not submitted' })
+  if (Date.now() - new Date(a.submitted_at).getTime() > 15 * 60_000) return json({ sent: false, reason: 'old' })
+  const before = a.tg_sent_at
+  if (!(await claim(`id=eq.${a.id}&or=(tg_sent_at.is.null,tg_sent_at.lt.${encodeURIComponent(a.submitted_at)})`, { tg_sent_at: new Date().toISOString() }, 'restaurant_applications'))) {
+    return json({ sent: false, reason: 'already sent' })
+  }
+  const results = await sendAll(restaurantApplicationMessage(a))
+  const sent = results.some((x) => x.ok)
+  if (!sent) await claim(`id=eq.${a.id}`, { tg_sent_at: before }, 'restaurant_applications')
+  return json({ sent, results })
+}
+
+// Update 119: a new rider sign-up from the Jholzo Partner iPhone app (once per sending).
+async function riderApplication(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: 'bad request' }, 400)
+  const [a] = await rows(`rider_applications?id=eq.${id}&select=*`)
+  if (!a || a.status !== 'submitted' || !a.submitted_at) return json({ sent: false, reason: 'not submitted' })
+  if (Date.now() - new Date(a.submitted_at).getTime() > 15 * 60_000) return json({ sent: false, reason: 'old' })
+  const before = a.tg_sent_at
+  if (!(await claim(`id=eq.${a.id}&or=(tg_sent_at.is.null,tg_sent_at.lt.${encodeURIComponent(a.submitted_at)})`, { tg_sent_at: new Date().toISOString() }, 'rider_applications'))) {
+    return json({ sent: false, reason: 'already sent' })
+  }
+  const esc = (t: string) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const text = `🛵 <b>New rider sign-up</b>\n${esc(a.name)} · ${esc(a.phone)}\n${esc(a.area || a.address)}` +
+    (a.emergency_phone ? `\nSOS: ${esc(a.emergency_phone)}` : '') + `\nCheck and approve in Admin → Approve → Riders.`
+  const results = await sendAll(text)
+  const sent = results.some((x: { ok: boolean }) => x.ok)
+  if (!sent) await claim(`id=eq.${a.id}`, { tg_sent_at: before }, 'rider_applications')
+  return json({ sent, results })
+}
+
+// Update 122: SOS from the Partner iPhone app (fresh events only; the database allows one a minute).
+async function riderSos(id: string) {
+  if (!/^[0-9]+$/.test(id)) return json({ error: 'bad request' }, 400)
+  const [e] = await rows(`ops_events?id=eq.${id}&kind=eq.sos&select=*`)
+  if (!e || Date.now() - new Date(e.at).getTime() > 5 * 60_000) return json({ sent: false, reason: 'old' })
+  const [r] = await rows(`riders?user_id=eq.${e.who_id}&select=name,phone,emergency_name,emergency_phone`)
+  const esc = (t: string) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const map = e.lat != null && e.lng != null ? `\nhttps://maps.google.com/?q=${e.lat},${e.lng}` : '\nLocation not known'
+  const text = `🆘 <b>SOS from rider ${esc(r?.name ?? '')}</b> · ${esc(r?.phone ?? '')}${map}` +
+    (r?.emergency_phone ? `\nEmergency contact: ${esc(r.emergency_name)} ${esc(r.emergency_phone)}` : '') + `\nCall them now.`
+  const results = await sendAll(text)
+  return json({ sent: results.some((x: { ok: boolean }) => x.ok), results })
+}
+
 // Update 103: rider issues and Food Rescue, from the delivery report (one line each, never edited).
 const EVENT_TEXT: Record<string, string> = {
   no_answer: '📵 Customer not answering — rider waiting 10 min',
@@ -160,8 +223,12 @@ async function customerBlocked(id: string) {
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   try {
-    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id, alert_id } = await req.json()
+    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id, request_id, application_id, alert_id } = await req.json()
     if (kind === 'customer_blocked') return await customerBlocked(String(alert_id ?? ''))
+    if (kind === 'restaurant_application') return await restaurantApplication(String(application_id ?? ''))
+    if (kind === 'rider_application') return await riderApplication(String(application_id ?? ''))
+    if (kind === 'rider_sos') return await riderSos(String(event_id ?? ''))
+    if (kind === 'food_request') return await foodRequest(String(request_id ?? ''))
     if (kind === 'delivery_event') return await deliveryEvent(String(event_id ?? ''))
     if (kind === 'support_new') return await support(kind, String(ticket_id ?? ''))
     if (kind === 'support_reply') return await support(kind, String(message_id ?? ''))

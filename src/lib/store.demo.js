@@ -1447,7 +1447,21 @@ export async function adminSupplierManage() {
 
 export async function partnerSession() {
   const as = demoAs()
+  if (as === 'restaurant') return { email: 'demo', userId: 'restaurant', role: 'restaurant' }
   return { email: 'demo', userId: demoUser(), role: as === 'executive' ? '' : as.startsWith('rider') ? (demoActive() ? 'rider' : '') : 'admin' }
+}
+
+// Restaurant login (update 115): any number works in the demo, the code is 1234.
+export async function restaurantOtpSend(phone) {
+  if (!/^[6-9][0-9]{9}$/.test(String(phone).replace(/\D/g, '').slice(-10))) fail('Enter a valid 10-digit mobile number.')
+  return { sent: true, timeout: 30 }
+}
+
+export async function restaurantOtpLogin(phone, code) {
+  if (String(code).trim() !== '1234') fail('Wrong OTP. In the demo the code is 1234.')
+  try { localStorage.setItem(AS_KEY, 'restaurant') } catch { /* private mode */ }
+  notify()
+  return partnerSession()
 }
 
 export async function partnerSignIn() {

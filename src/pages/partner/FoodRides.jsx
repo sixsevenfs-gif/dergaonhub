@@ -338,6 +338,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
         {/* 1. Call the restaurant: read out the dishes. */}
         {p === 1 && !askCustomer && (
           <>
+            <RestaurantLine o={o} />
             {check?.ok && <p className="rounded-xl bg-emerald-50 p-2.5 text-sm font-semibold text-emerald-800">{check.skipped ? '⚠️ Customer not reached: giving the order anyway.' : '👍 The customer said yes. Now give the order to the restaurant.'}</p>}
             {o.pickup_phone ? (
               <a href={`tel:+91${o.pickup_phone}`} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-red-600 bg-white text-lg font-bold text-red-700">
@@ -367,6 +368,7 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
         {/* 2. The restaurant has it: leave on time, pay, pick up. */}
         {p === 2 && (
           <>
+            <RestaurantLine o={o} />
             <div className="rounded-2xl bg-red-50 p-3 ring-1 ring-red-200">
               <p className="flex items-center gap-1.5 text-sm font-bold"><Store size={15} className="text-red-600" /> Pick up · {o.restaurant}</p>
               {o.pickup_address && <p className="mt-0.5 text-xs text-ink/75">{o.pickup_address}{o.pickup_area ? `, ${o.pickup_area}` : ''}</p>}
@@ -451,6 +453,20 @@ function Trip({ o, store, busy, onStep, check, onChecked, onIssue }) {
 }
 
 // The dishes: to read out on the call, or to tick at the counter.
+// Update 115: what the restaurant did in its own app (only for restaurants that have it). The call stays as the backup.
+function RestaurantLine({ o }) {
+  if (!o.restaurant_app && !o.restaurant_status) return null
+  const waited = minutesSince(o.customer_confirmed_at)
+  const s = o.restaurant_status
+  if (s === 'ready') return <p className="rounded-xl bg-emerald-50 p-2.5 text-sm font-semibold text-emerald-800">🍱 {o.restaurant}: food is ready{o.restaurant_ready_at ? ` (${clock(o.restaurant_ready_at)})` : ''}. Go pick it up.</p>
+  if (s === 'accepted') return <p className="rounded-xl bg-emerald-50 p-2.5 text-sm font-semibold text-emerald-800">✅ {o.restaurant} accepted in their app · food ready by {clock(o.restaurant_ready_by)}</p>
+  if (s === 'rejected') return <p className="rounded-xl bg-red-50 p-2.5 text-sm font-semibold text-red-800">❌ {o.restaurant} can't make it{o.restaurant_note ? `: ${o.restaurant_note}` : ''}. Call them, or call the owner.</p>
+  if (o.status !== 'placed') return null
+  return waited >= 3
+    ? <p className="rounded-xl bg-amber-50 p-2.5 text-sm font-semibold text-amber-900">⏰ {o.restaurant} has not accepted in their app for {waited} min. Call them and give the order.</p>
+    : <p className="rounded-xl bg-sky-50 p-2.5 text-sm font-semibold text-sky-900">📲 Sent to {o.restaurant}'s app. Waiting for them to accept… (call them if nothing in 3 min)</p>
+}
+
 function Dishes({ o, ticked, setTicked, title, tick, allTicked }) {
   return (
     <div className="rounded-2xl border border-line p-3">
