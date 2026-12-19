@@ -709,15 +709,16 @@ const WALLET_ORDER_COLS = 'id, order_number, created_at, completed_at, status, c
 // Admin → Jholzo Money: every customer with a delivered order or any Jholzo Money: balance, history, gifts
 // (update 051) and what they bought.
 export async function adminWallets() {
-  const [customers, entries, orders, gifts, moves] = await Promise.all([
+  const [customers, entries, orders, gifts, moves, food] = await Promise.all([
     allRows(() => sb.from('customers').select('id, name, phone, referral_code, referred_by, created_at').order('id')),
     // Before update 017 there is no wallet, before 051 no gifts: nothing to show for those.
     allRows(() => sb.from('wallet_entries').select('*').order('id'), true),
     allRows(() => sb.from('orders').select(WALLET_ORDER_COLS).order('id')),
     allRows(() => sb.from('wallet_gifts').select('*').order('id'), true),
     allRows(() => sb.from('wallet_gift_moves').select('*').order('id'), true),
+    import('./foodAdmin.js').then((m) => m.foodPeople()), // loaded only here: shop pages don't need the admin's food code
   ])
-  return walletReport(customers, entries, orders, gifts, moves)
+  return walletReport(customers, entries, orders, gifts, moves, food)
 }
 
 // Owner: give gift money (update 051). minOrder: items total needed to use it (0 = any order).

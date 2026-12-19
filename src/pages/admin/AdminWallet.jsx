@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ChevronDown, Gift, PackageCheck, Search, Undo2, Users, WalletMinimal } from 'lucide-react'
 import { WhatsAppIcon } from '../../components/icons.jsx'
 import { lbtnDark, lcard, lfield } from '../../components/ui.js'
@@ -11,6 +12,7 @@ import GiveAll from './wallet/GiveAll.jsx'
 import NotifyMoney from './wallet/NotifyMoney.jsx'
 import { toWa, waLink } from '../../lib/whatsapp.js'
 import { useRole } from '../../lib/role.js'
+import { FOOD_STATUS } from '../../lib/foodAdmin.js'
 
 const KIND_STYLE = {
   referral_bonus: 'bg-green-100 text-green-800',
@@ -93,7 +95,9 @@ function GiveMoney({ customer }) {
     if (noteChoice === 'other' && !note.trim()) return setError('Write the occasion name, or choose No note.')
     setBusy(true)
     try {
-      await adminGiftAdd(customer.id, { amount: value, minOrder: min, expiresAt: new Date(until), note: noteChoice === 'other' ? note.trim() : noteChoice })
+      // Only food so far: no customer record yet, so it is made now (update 113).
+      const id = customer.isNew ? await adminEnsureCustomer(customer.phone, customer.name) : customer.id
+      await adminGiftAdd(id, { amount: value, minOrder: min, expiresAt: new Date(until), note: noteChoice === 'other' ? note.trim() : noteChoice })
       setGiven({ amount: value, minOrder: min, expiresAt: new Date(until).toISOString() })
       setAmount('')
       setNote('')
@@ -121,7 +125,7 @@ function GiveMoney({ customer }) {
   return (
     <form onSubmit={save} className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
       <p className="flex items-center gap-2 font-bold"><Gift size={18} className="text-amber-700" /> Give Jholzo Money</p>
-      <p className="mt-0.5 text-xs text-neutral-600">They can use all of it on one order, on the items only (delivery and packaging are still paid).</p>
+      <p className="mt-0.5 text-xs text-neutral-600">They can use all of it on one <b>grocery</b> order, on the items only (delivery and packaging are still paid). It can&apos;t be used on food orders.</p>
 
       <label className="mt-3 block text-xs font-semibold text-neutral-600" htmlFor={`amt-${customer.id}`}>Amount</label>
       <div className="relative mt-1">
@@ -294,6 +298,33 @@ function Adjust({ customer }) {
   )
 }
 
+// Their food orders, only to recognise the person (number, restaurant, total): the page is about grocery money.
+function FoodList({ orders }) {
+  const [all, setAll] = useState(false)
+  return (
+    <>
+      <ul className="divide-y divide-neutral-100 text-sm">
+        {(all ? orders : orders.slice(0, 3)).map((o) => {
+          const [label, cls] = FOOD_STATUS[o.status] ?? [o.status, 'bg-neutral-100 text-neutral-700']
+          return (
+            <li key={o.id}>
+              <Link to={`/admin/food/orders/${o.id}`} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="font-bold">#{o.order_number}</span>
+                <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${cls}`}>{label}</span>
+                <span className="text-neutral-500">{o.restaurant} · {fmtDateTime(o.created_at)}</span>
+                <span className="ml-auto font-semibold">{rupee(o.total)}</span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      {orders.length > 3 && (
+        <button type="button" onClick={() => setAll(!all)} className="text-xs font-semibold text-neutral-700 underline underline-offset-4">{all ? 'Show less' : `Show all ${orders.length}`}</button>
+      )}
+    </>
+  )
+}
+
 function Section({ title, children, right }) {
   return (
     <section className="mt-4">
@@ -306,7 +337,7 @@ function Section({ title, children, right }) {
   )
 }
 
-// Every customer with a delivered order: their Jholzo Money, gifts, orders, and where each rupee came from.
+// Every customer, grocery and food: their Jholzo Money, gifts, orders, and where each rupee came from.
 export default function AdminWallet() {
   const { data, error, reload } = useData(adminWallets)
   const [adding, setAdding] = useState(false)
@@ -323,11 +354,11 @@ export default function AdminWallet() {
   const query = q.trim().toLowerCase()
   const digits = cleanPhone(q)
   const groups = {
-    delivered: customers.filter((c) => c.delivered > 0),
+    delivered: customers.filter((c) => c.delivered > 0 || c.food_delivered > 0),
     money: customers.filter((c) => c.balance > 0),
     all: customers,
   }
-  // Searching looks at every customer (a food-only customer has no delivery, so "Got a delivery" hid them).
+  // Searching looks at every customer, whatever list is chosen.
   const shown = (query ? customers : groups[show]).filter((c) =>
     !query || c.name.toLowerCase().includes(query) || c.code.toLowerCase().includes(query) || (digits.length >= 4 && c.phone.includes(digits)),
   )
@@ -337,7 +368,7 @@ export default function AdminWallet() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-black">Jholzo Money</h1>
-        <p className="text-sm text-neutral-600">Give Jholzo Money to customers who got a delivery, see everything they bought, and where every rupee came from.</p>
+        <p className="text-sm text-neutral-600">Find anyone who ordered grocery or food, give them Jholzo Money (they use it on grocery), and see where every rupee came from.</p>
       </div>
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>}
 
@@ -369,7 +400,7 @@ export default function AdminWallet() {
 
       {isOwner && digits.length === 10 && !customers.some((c) => cleanPhone(c.phone) === digits) && (
         <div className={`${lcard} space-y-2 border-dashed p-4`}>
-          <p className="text-sm"><b>{digits}</b> is not a customer yet (for example they only ordered food). Add the number to give them Jholzo Money.</p>
+          <p className="text-sm"><b>{digits}</b> is not a customer yet and has no orders. Add the number to give them Jholzo Money.</p>
           {addError && <p className="text-sm text-red-700">{addError}</p>}
           <button type="button" disabled={adding} className={`${lbtnDark} min-h-10 text-sm`} onClick={async () => {
             const name = window.prompt('Their name (leave empty to use the name from their last order):', '')
@@ -377,9 +408,9 @@ export default function AdminWallet() {
             setAdding(true)
             setAddError('')
             try {
-              const id = await adminEnsureCustomer(digits, name)
+              await adminEnsureCustomer(digits, name)
               await reload()
-              setOpen(id)
+              setOpen(digits)
             } catch (err) {
               setAddError(err.message)
             } finally {
@@ -391,16 +422,18 @@ export default function AdminWallet() {
 
       <ul className="space-y-2">
         {shown.map((c) => {
-          const isOpen = open === c.id
+          // By phone: a food-only customer gets a new id when their record is made, and the card stays open.
+          const key = cleanPhone(c.phone) || c.id
+          const isOpen = open === key
           return (
-            <li key={c.id} className={lcard}>
-              <button type="button" onClick={() => { setOpen(isOpen ? null : c.id); setHistory(false) }} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+            <li key={key} className={lcard}>
+              <button type="button" onClick={() => { setOpen(isOpen ? null : key); setHistory(false) }} className="flex w-full items-center gap-3 px-4 py-3 text-left">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-neutral-100 font-bold text-neutral-700">{c.name.slice(0, 1).toUpperCase()}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{c.name}</span>
                   <span className="block text-sm text-neutral-500">{c.phone}</span>
                   <span className="block text-xs text-neutral-500">
-                    {c.delivered} delivered · {rupee(c.spent)}{c.last_order_at && <> · last {fmtDateTime(c.last_order_at)}</>}
+                    {[c.delivered > 0 || !c.food.length ? `${c.delivered} grocery delivered · ${rupee(c.spent)}` : '', c.food.length ? `${c.food_delivered} food delivered` : ''].filter(Boolean).join(' · ')}{c.last_order_at && <> · last {fmtDateTime(c.last_order_at)}</>}
                   </span>
                 </span>
                 <span className="text-right">
@@ -413,7 +446,7 @@ export default function AdminWallet() {
                 <div className="border-t border-neutral-100 px-4 pb-4 pt-3">
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-600">
                     <span className="flex items-center gap-1"><WalletMinimal size={14} /> Balance {rupee(c.balance)}{c.gift_left > 0 && ` (gift ${rupee(c.gift_left)})`}</span>
-                    <span className="flex items-center gap-1"><PackageCheck size={14} /> {c.delivered} delivered of {c.orders.length} orders</span>
+                    <span className="flex items-center gap-1"><PackageCheck size={14} /> {c.delivered} delivered of {c.orders.length} grocery orders</span>
                     {c.code && <span>Code <b>{c.code}</b></span>}
                     {c.invited_by && <span className="flex items-center gap-1"><Gift size={14} /> Invited by {c.invited_by}</span>}
                     <span className="flex items-center gap-1"><Users size={14} /> Invited {c.friends} friend{c.friends === 1 ? '' : 's'}</span>
@@ -429,11 +462,16 @@ export default function AdminWallet() {
                     </Section>
                   )}
 
-                  <Section title={`Orders (${c.orders.length})`}>
+                  {c.food.length > 0 && (
+                    <Section title={`Food orders (${c.food.length})`}>
+                      <FoodList orders={c.food} />
+                    </Section>
+                  )}
+                  {!c.isNew && <Section title={`Grocery orders (${c.orders.length})`}>
                     <Orders orders={c.orders} />
-                  </Section>
+                  </Section>}
 
-                  <Section
+                  {!c.isNew && <Section
                     title={`Money history (${c.entries.length})`}
                     right={(c.entries.length > 0 || isOwner) && (
                       <button type="button" onClick={() => setHistory(!history)} className="text-xs font-semibold text-neutral-700 underline underline-offset-4">{history ? 'Hide' : 'Show'}</button>
@@ -456,7 +494,7 @@ export default function AdminWallet() {
                       </ul>
                     )}
                     {isOwner && history && <Adjust customer={c} />}
-                  </Section>
+                  </Section>}
                 </div>
               )}
             </li>

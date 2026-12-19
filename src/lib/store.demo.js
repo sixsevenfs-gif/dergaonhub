@@ -884,7 +884,7 @@ export async function adminCheckDeleteCode(code) {
 
 export async function adminWallets() {
   const orders = db.orders.map((o) => ({ ...o, order_items: itemsOf(o.id) }))
-  return walletReport(db.customers, entries(), orders, gifts(), giftMoves())
+  return walletReport(db.customers, entries(), orders, gifts(), giftMoves(), await (await import('./foodAdmin.js')).foodPeople())
 }
 
 // An item was not found at the shop: remove it and recalculate the total. A rider can do it on their own order;

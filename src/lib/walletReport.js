@@ -1,10 +1,21 @@
 // Admin → Jholzo Money: each customer's balance, where every rupee came from or went, their gifts and their orders.
 // Built from the same rows in the database and in demo mode (customers, wallet entries, orders, gifts, gift moves).
 import { ENTRY_LABEL } from './wallet.js'
+import { cleanPhone } from './format.js'
 
 const nameOf = (c) => c?.name?.trim() || c?.phone || 'Customer'
 const round = (n) => Math.round(n * 100) / 100
 const ordererOf = (o) => o.orderer_id ?? o.customer_id
+
+// Their food orders, and the latest order of both kinds.
+function foodPart(p, lastGrocery = null) {
+  const orders = p?.orders ?? []
+  return {
+    food: orders,
+    food_delivered: orders.filter((o) => o.status === 'delivered').length,
+    last_order_at: [lastGrocery, orders[0]?.created_at].filter(Boolean).sort().pop() ?? null,
+  }
+}
 
 // What a gift is now: active (can still be used), used up, expired or taken back.
 export function giftStatus(g, left, at = new Date()) {
@@ -14,7 +25,10 @@ export function giftStatus(g, left, at = new Date()) {
   return 'active'
 }
 
-export function walletReport(customers, entries, orders, gifts = [], moves = []) {
+// food (foodAdmin.js foodPeople): everyone who ordered food. One without a customer record (only food so far) is listed
+// too, with isNew: giving them money makes the record first (update 113).
+export function walletReport(customers, entries, orders, gifts = [], moves = [], food = []) {
+  const foodByPhone = new Map(food.map((p) => [p.phone, p]))
   const byId = new Map(customers.map((c) => [c.id, c]))
   const orderById = new Map(orders.map((o) => [o.id, o]))
   const invited = new Map()
@@ -102,13 +116,14 @@ export function walletReport(customers, entries, orders, gifts = [], moves = [])
   for (const c of customers) person(c.id)
   const list = [...people.entries()].filter(([id]) => byId.has(id)).map(([id, row]) => {
     const c = byId.get(id)
+    const ate = foodByPhone.get(cleanPhone(c?.phone))
     const by = c?.referred_by ? byId.get(c.referred_by) : null
     const delivered = row.orders.filter((o) => o.status === 'completed')
     row.orders.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     row.gifts.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
     return {
       id,
-      name: nameOf(c),
+      name: c?.name?.trim() || ate?.name || nameOf(c),
       phone: c?.phone ?? '',
       code: c?.referral_code ?? '',
       invited_by: by ? `${nameOf(by)} (${by.phone})` : '',
@@ -122,9 +137,17 @@ export function walletReport(customers, entries, orders, gifts = [], moves = [])
       orders: row.orders,
       delivered: delivered.length,
       spent: round(delivered.reduce((s, o) => s + o.total + o.wallet_used, 0)),
-      last_order_at: row.orders[0]?.created_at ?? null,
+      ...foodPart(ate, row.orders[0]?.created_at),
     }
   })
+  const known = new Set(customers.map((c) => cleanPhone(c.phone)))
+  for (const p of food) {
+    if (known.has(p.phone)) continue
+    list.push({
+      id: `food:${p.phone}`, isNew: true, name: p.name || p.phone, phone: p.phone, code: '', invited_by: '', friends: 0,
+      balance: 0, earned: 0, used: 0, entries: [], gifts: [], gift_left: 0, orders: [], delivered: 0, spent: 0, ...foodPart(p),
+    })
+  }
   list.sort((a, b) => String(b.last_order_at ?? '').localeCompare(String(a.last_order_at ?? '')) || b.balance - a.balance || a.name.localeCompare(b.name))
   return {
     customers: list,

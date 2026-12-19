@@ -2,7 +2,7 @@
 // the food bill settings. With the database it uses the owner's or executive's login (the database checks
 // every step again); in demo mode (no keys) it shows sample data kept in this tab, so the pages can be tried.
 import { supabase as sb } from './supabase.js'
-import { addDays, dateStr } from './format.js'
+import { addDays, cleanPhone, dateStr } from './format.js'
 import { viaApproval } from './approvals.js'
 
 const check = ({ data, error }) => {
@@ -119,6 +119,36 @@ async function deskOrders(args, before074) {
   if (!error) return data ?? []
   if (!missing(error)) throw new Error(error.message)
   return check(await before074())
+}
+
+/**
+ * Everyone who ordered food, with their orders (newest first): { phone, name, orders }. The person who ordered, also
+ * when it was for someone else. Admin → Jholzo Money lists them with the grocery customers.
+ */
+export async function foodPeople() {
+  const rows = []
+  if (!sb) rows.push(...demo.orders)
+  else {
+    const PAGE = 500
+    for (let from = 0; ; from += PAGE) {
+      const page = await deskOrders({ p_limit: PAGE, p_offset: from },
+        () => sb.from('food_orders').select('*').order('created_at', { ascending: false }).order('id').range(from, from + PAGE - 1))
+      rows.push(...page)
+      if (page.length < PAGE) break
+    }
+  }
+  const people = new Map()
+  for (const o of rows) {
+    const forOther = Boolean(o.ordered_by_phone)
+    const phone = cleanPhone(forOther ? o.ordered_by_phone : o.customer_phone)
+    if (!/^[6-9][0-9]{9}$/.test(phone)) continue
+    if (!people.has(phone)) people.set(phone, { phone, name: '', orders: [] })
+    const p = people.get(phone)
+    p.name ||= String((forOther ? o.ordered_by_name : o.customer_name) ?? '').trim()
+    p.orders.push({ id: o.id, order_number: o.order_number, created_at: o.created_at, status: o.status, total: Number(o.total) || 0, restaurant: String(o.restaurant_name ?? '').trim() })
+  }
+  for (const p of people.values()) p.orders.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+  return [...people.values()]
 }
 
 /** Food orders placed between two India dates (inclusive), oldest first, with their dishes: for the sheet. */
