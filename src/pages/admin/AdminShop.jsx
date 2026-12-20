@@ -43,6 +43,7 @@ export default function AdminShop() {
         ))}
       </div>
 
+      <Recent log={data.log} />
       {view === 'requests' && <Requests list={data.requests} categories={data.categories} markup={data.shop.markup} done={reload} />}
       {view === 'changed' && <Changed list={changed} shop={data.shop} done={reload} />}
       {view === 'items' && <AllItems list={data.items} shop={data.shop} done={reload} />}
@@ -176,5 +177,25 @@ function Row({ i, shop, done }) {
       </div>
       {msg && <p className="mt-1 text-sm text-red-700">{msg}</p>}
     </li>
+  )
+}
+
+// What the shop did lately (update 143 adds "took" / "not theirs"), newest first.
+const SAID = { price: 'new price', stock: 'stock', request: 'sent a new item', added: 'you added', rejected: 'taken off', owner_price: 'your price', claim: 'said "mine"', unclaim: 'said "not mine"' }
+function Recent({ log }) {
+  const [all, setAll] = useState(false)
+  const list = (log ?? []).filter((l) => l.kind !== 'owner_price')
+  if (!list.length) return null
+  return (
+    <section className={`${lcard} p-3`}>
+      <p className="text-xs font-bold text-neutral-500">From the shop lately</p>
+      <ul className="mt-1 space-y-0.5 text-sm">
+        {(all ? list : list.slice(0, 6)).map((l) => (
+          <li key={l.id} className="flex gap-2"><span className="w-20 shrink-0 text-xs text-neutral-400">{timeAgo(l.at)}</span>
+            <span className="min-w-0"><b>{l.item}</b> · {SAID[l.kind] ?? l.kind}{l.kind === 'price' && l.new_value != null ? ` ${rupee(l.new_value)}${l.old_value != null ? ` (was ${rupee(l.old_value)})` : ''}` : ''}{l.kind === 'stock' ? (l.in_stock ? ': in stock' : ': finished') : ''}</span></li>
+        ))}
+      </ul>
+      {list.length > 6 && <button type="button" onClick={() => setAll(!all)} className="mt-1 text-xs font-semibold text-neutral-600 underline">{all ? 'Less' : `All ${list.length}`}</button>}
+    </section>
   )
 }

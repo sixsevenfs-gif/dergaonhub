@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Check, ChevronRight, Clock, ImagePlus, LogIn, LogOut, Minus, PackageCheck, PackagePlus, Phone, Plus, Search, Send, Store, Tag, X } from 'lucide-react'
+import { Camera, Check, ChevronRight, Clock, ImagePlus, LayoutGrid, LogIn, LogOut, Minus, PackageCheck, PackagePlus, Phone, Plus, Search, Send, Store, Tag, X } from 'lucide-react'
 import { JholzoText } from '../../components/Wordmark.jsx'
 import { useData } from '../../lib/useData.js'
 import { rupee, timeAgo } from '../../lib/format.js'
-import { sellerSession, sellerSignIn, sellerSignOut, shopHome, shopRequestItem, shopSetCost, shopSetStock } from '../../lib/shops.js'
+import { sellerSession, sellerSignIn, sellerSignOut, shopCatalog, shopClaim, shopHome, shopRequestItem, shopSetCost, shopSetStock, shopUnclaim } from '../../lib/shops.js'
 import { DEMO_MODE } from '../../config.js'
 
 // jholzo.com/seller (update 142): a grocery shop's phone page. It writes what it charges Jholzo for each item, marks
@@ -70,7 +70,7 @@ function Login({ onDone, problem }) {
 
 /* ---------- the shop ---------- */
 
-const TABS = [['items', 'My items', Tag], ['new', 'Add new', PackagePlus], ['sent', 'Sent', Clock]]
+const TABS = [['items', 'Mine', Tag], ['all', 'All items', LayoutGrid], ['new', 'New', PackagePlus], ['sent', 'Sent', Clock]]
 
 function Shop({ onLogout }) {
   const { data, error, reload } = useData(shopHome)
@@ -94,17 +94,18 @@ function Shop({ onLogout }) {
         <>
           <Hero data={data} />
           <nav className="sticky top-0 z-20 -mx-4 mt-4 bg-[#fdf3e7] px-4 py-2">
-            <div className="grid grid-cols-3 gap-1 rounded-[20px] border border-[#efe3d3] bg-[#fffcf6] p-1 shadow-[0_2px_8px_rgb(90_60_20/0.06)]">
+            <div className="grid grid-cols-4 gap-1 rounded-[20px] border border-[#efe3d3] bg-[#fffcf6] p-1 shadow-[0_2px_8px_rgb(90_60_20/0.06)]">
               {TABS.map(([k, label, Icon]) => (
                 <button key={k} type="button" aria-pressed={tab === k} onClick={() => { setTab(k); window.scrollTo({ top: 0 }) }}
-                  className={`relative flex h-12 items-center justify-center gap-1.5 rounded-2xl text-[15px] font-bold ${tab === k ? 'bg-[#1b5e2c] text-white' : ''}`}>
-                  <Icon size={17} /> {label}
-                  {k === 'sent' && waiting > 0 && <span className={`ml-0.5 rounded-full px-1.5 text-xs font-black ${tab === k ? 'bg-white text-[#1b5e2c]' : 'bg-[#1b5e2c] text-white'}`}>{waiting}</span>}
+                  className={`relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[13px] font-bold leading-none ${tab === k ? 'bg-[#1b5e2c] text-white' : ''}`}>
+                  <Icon size={18} /> {label}
+                  {k === 'sent' && waiting > 0 && <span className={`absolute right-1.5 top-1 rounded-full px-1.5 text-xs font-black ${tab === k ? 'bg-white text-[#1b5e2c]' : 'bg-[#1b5e2c] text-white'}`}>{waiting}</span>}
                 </button>
               ))}
             </div>
           </nav>
           {tab === 'items' && <Items items={data.items} onSaved={(m) => { setToast(m); reload() }} />}
+          {tab === 'all' && <AllItems onAdded={(m) => { setToast(m); reload() }} />}
           {tab === 'new' && <AddNew onSent={() => { setToast('Sent to Jholzo'); reload(); setTab('sent') }} />}
           {tab === 'sent' && <Sent list={data.requests} />}
         </>
@@ -261,7 +262,109 @@ function PriceSheet({ item, onClose, onSaved }) {
       )}
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
       <button type="button" disabled={busy} onClick={save} className={GREEN_BTN}><Check size={22} /> {busy ? 'Saving…' : 'Save price'}</button>
+      <NotMine item={item} onDone={onSaved} />
     </Sheet>
+  )
+}
+
+// "This is not my item": after "Are you sure?" it leaves the shop's list (it stays in the app).
+function NotMine({ item, onDone }) {
+  const [ask, setAsk] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!ask) return <button type="button" onClick={() => setAsk(true)} className="h-12 w-full text-[15px] font-bold text-[#b80000] underline underline-offset-4">This is not my item</button>
+  return (
+    <div className="space-y-2 rounded-2xl border border-red-200 bg-red-50 p-3">
+      <p className="text-[15px] font-bold text-red-900">Are you sure {item.name} is not your item? It leaves your list.</p>
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await shopUnclaim(item); onDone(`${item.name}: removed`) } catch (e) { setErr(e.message); setBusy(false) } }}
+          className="h-12 rounded-2xl bg-[#b80000] font-black text-white disabled:opacity-50">{busy ? 'Removing…' : 'Yes, remove'}</button>
+        <button type="button" disabled={busy} onClick={() => setAsk(false)} className="h-12 rounded-2xl border border-[#e6d8c5] bg-[#fffcf6] font-bold">No</button>
+      </div>
+    </div>
+  )
+}
+
+/* ---------- every item of the app: the shop picks its own ---------- */
+
+function AllItems({ onAdded }) {
+  const { data, error, reload } = useData(shopCatalog)
+  const [find, setFind] = useState('')
+  const [cat, setCat] = useState('')
+  const [pick, setPick] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (data === null) return <p className={`${CARD} mt-2 p-5 text-center ${GREY}`}>This part is not ready yet. Please call Jholzo.</p>
+  if (error) return <p role="alert" className="mt-2 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>
+  if (!data) return <p className={`mt-6 text-center ${GREY}`}>Loading…</p>
+  const cats = [...new Set(data.map((i) => i.category))]
+  const q = find.trim().toLowerCase()
+  const shown = data.filter((i) => (!q || `${i.name} ${i.size}`.toLowerCase().includes(q)) && (!cat || i.category === cat))
+  const groups = [...new Set(shown.map((i) => i.category))]
+  async function yes() {
+    setBusy(true)
+    setErr('')
+    try {
+      await shopClaim(pick)
+      const name = pick.name
+      setPick(null)
+      await reload()
+      onAdded(`${name}: added to your items`)
+    } catch (e) {
+      setErr(e.message)
+    }
+    setBusy(false)
+  }
+  return (
+    <section className="mt-1">
+      <p className={`${CARD} p-4 text-[15px] leading-snug`}>Every item in the Jholzo app. Do you sell one of these? Tap <b>This is mine</b> and it goes to your items.</p>
+      <label className="relative mt-3 block">
+        <Search size={20} className={`absolute left-4 top-1/2 -translate-y-1/2 ${GREY}`} />
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Find among ${data.length} items`} aria-label="Find an item"
+          className="h-13 w-full rounded-2xl border border-[#efe3d3] bg-[#fffcf6] pl-12 pr-3 text-base shadow-[0_2px_8px_rgb(90_60_20/0.06)] placeholder:text-[#6f7169] focus:border-[#1b5e2c] focus:outline-none" />
+      </label>
+      <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+        {['', ...cats].map((c) => (
+          <button key={c || 'all'} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold ${cat === c ? 'bg-[#e1efd9] text-[#14532d] ring-1 ring-[#1b5e2c]' : 'bg-[#f6ecdd]'}`}>{c || 'Every section'}</button>
+        ))}
+      </div>
+      <div className="mt-3 space-y-5">
+        {groups.map((g) => (
+          <div key={g}>
+            <h3 className="mb-2 text-lg font-black">{g}</h3>
+            <ul className={`${CARD} divide-y divide-[#efe3d3] px-2`}>
+              {shown.filter((i) => i.category === g).map((i) => (
+                <li key={i.id} className="flex items-center gap-2.5 py-2.5">
+                  <Photo src={i.photo} className="h-14 w-14 rounded-2xl" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold leading-tight [overflow-wrap:anywhere]">{i.name}</span>
+                    <span className={`mt-0.5 block text-[13px] ${GREY}`}>{i.size}</span>
+                    <span className="mt-0.5 block text-[13px]"><b>{money(i.price)}</b> in the app{i.mrp ? <span className={GREY}> · MRP {money(i.mrp)}</span> : ''}</span>
+                  </span>
+                  <button type="button" onClick={() => { setErr(''); setPick(i) }} className="h-11 w-[100px] shrink-0 rounded-full border-2 border-[#1b5e2c] text-[13px] font-black text-[#14532d] active:bg-[#e1efd9]">This is mine</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        {!shown.length && <p className={`${CARD} p-5 text-center ${GREY}`}>{data.length ? 'No item with this name.' : 'Every item already has a shop.'}</p>}
+      </div>
+      {pick && (
+        <Sheet title="Is this your item?" onClose={() => !busy && setPick(null)}>
+          <div className="flex items-center gap-3">
+            <Photo src={pick.photo} className="h-20 w-20 rounded-2xl" />
+            <span><span className="block text-lg font-black leading-tight">{pick.name}</span><span className={`block ${GREY}`}>{pick.size}</span></span>
+          </div>
+          <p className="text-[15px]">Are you sure you sell this item? It goes to <b>Mine</b>, and you write your price there.</p>
+          {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy} onClick={yes} className={GREEN_BTN}><Check size={20} /> {busy ? 'Adding…' : 'Yes, it\'s mine'}</button>
+            <button type="button" disabled={busy} onClick={() => setPick(null)} className="h-14 rounded-2xl border border-[#e6d8c5] bg-[#fffcf6] text-lg font-bold">No</button>
+          </div>
+        </Sheet>
+      )}
+    </section>
   )
 }
 

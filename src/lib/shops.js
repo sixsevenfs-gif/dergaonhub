@@ -26,6 +26,11 @@ const demo = {
   ],
   requests: [{ id: 'r1', name: 'Tata Salt', size: '1 kg', mrp: 28, cost: 24, photo: '', status: 'waiting', owner_note: '', created_at: new Date().toISOString() }],
   rows: [], markup: 20,
+  catalog: [
+    { id: 'c1', name: 'Tata Salt', size: '1 kg', category: 'Salt, Sugar & Masala', photo: '', price: 28, mrp: null },
+    { id: 'c2', name: 'Britannia Marie Gold', size: '250 g', category: 'Snacks & Biscuits', photo: '/products/anmol-butter-bake-119g.jpg', price: 40, mrp: null },
+    { id: 'c3', name: 'Fortune Sunflower Oil', size: '1 L', category: 'Oil & Ghee', photo: '', price: 175, mrp: 185 },
+  ],
 }
 const demoRule = (cost) => { const t = cost * (1 + demo.markup / 100); const step = t < 15 ? 1 : t < 200 ? 5 : 10; let p = Math.round(t / step) * step; while (p < cost + 2) p += step; return p }
 
@@ -65,6 +70,30 @@ export async function shopSetStock(id, inStock) {
   if (!sb) return void (demo.items.find((i) => i.id === id).in_stock = inStock)
   await rpc('shop_set_stock', { p_product: id, p_in_stock: inStock })
 }
+/** Every app item no shop has yet (update 143): [{ id, name, size, category, photo, price, mrp }]. Null before 143. */
+export async function shopCatalog() {
+  if (!sb) return demo.catalog.map((c) => ({ ...c }))
+  const { data, error } = await sb.rpc('shop_catalog')
+  if (error) { if (missing(error)) return null; throw new Error(error.message) }
+  return data
+}
+export async function shopClaim(item) {
+  if (!sb) {
+    demo.catalog = demo.catalog.filter((c) => c.id !== item.id)
+    demo.items.push({ ...item, cost: null, loose: false, in_stock: true, cost_at: null, mrp: item.mrp ?? item.price })
+    return
+  }
+  await rpc('shop_claim', { p_product: item.id })
+}
+export async function shopUnclaim(item) {
+  if (!sb) {
+    demo.items = demo.items.filter((i) => i.id !== item.id)
+    demo.catalog.push({ id: item.id, name: item.name, size: item.size, category: item.category, photo: item.photo, price: 50, mrp: item.mrp })
+    return
+  }
+  await rpc('shop_unclaim', { p_product: item.id })
+}
+
 /** A new item for the owner to approve. photo: a File from the camera. */
 export async function shopRequestItem({ file, name, size, mrp, cost, note, shop }) {
   if (!sb) {
