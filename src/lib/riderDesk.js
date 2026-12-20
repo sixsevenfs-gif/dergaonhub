@@ -43,12 +43,3 @@ export async function riderDocLinks(paths) {
 export const ridersBoard = () => rpc('admin_riders_board', {}, [])
 export const blockRider = (id, block, reason = '') => rpc('admin_rider_block', { p_id: id, p_block: block, p_reason: reason }, {})
 export const deliveryTimes = (day) => rpc('admin_delivery_times', { p_day: day || null }, { food: [], grocery: [] })
-
-// Rider pay (update 124): salary, a fixed amount per delivered order, or both.
-/** Every rider's pay for a month ('YYYY-MM-DD' any day in it; null = this month). */
-export const riderPayBoard = (month = null) => rpc('admin_rider_pay_board', { p_month: month }, { riders: [] })
-export const setRiderPay = (id, type, salary, rate, payDay) =>
-  rpc('admin_set_rider_pay', { p_id: id, p_type: type, p_salary: Number(salary) || 0, p_rate: Number(rate) || 0, p_pay_day: Number(payDay) || 1 }, {})
-export const markRiderPaid = (id, month, amount, note = '') =>
-  rpc('admin_rider_mark_paid', { p_id: id, p_month: month, p_amount: Number(amount) || 0, p_note: note }, {})
-export const PAY_TYPE = { salary: 'Salary only', per_order: 'Per order only', both: 'Salary + per order' }
