@@ -253,27 +253,6 @@ export function notesByPerson(notes, people) {
   return [...map.values()].filter((r) => r.person).sort((a, b) => (b.took + b.gave) - (a.took + a.gave))
 }
 
-/** Ticks (or clears, with no personId) the delivery boy of these orders. */
-export async function setDelivered(orders, personId) {
-  if (!orders.length) return
-  if (!sb) {
-    for (const o of orders) {
-      demo.deliveries = demo.deliveries.filter((d) => !(d.order_kind === o.kind && d.order_id === o.id))
-      if (personId) demo.deliveries.push({ order_kind: o.kind, order_id: o.id, order_number: o.number, day: o.day, person_id: personId, created_at: new Date().toISOString() })
-    }
-    return
-  }
-  if (!personId) {
-    for (const kind of ['grocery', 'food']) {
-      const ids = orders.filter((o) => o.kind === kind).map((o) => o.id)
-      if (ids.length) check(await sb.from('book_deliveries').delete().eq('order_kind', kind).in('order_id', ids))
-    }
-    return
-  }
-  const rows = orders.map((o) => ({ order_kind: o.kind, order_id: o.id, order_number: o.number, day: o.day, person_id: personId }))
-  check(await sb.from('book_deliveries').upsert(rows, { onConflict: 'order_kind,order_id' }))
-}
-
 /* ---------- adding up ---------- */
 
 /** Periods for the chips. */

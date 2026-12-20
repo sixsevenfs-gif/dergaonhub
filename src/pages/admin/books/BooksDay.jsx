@@ -3,9 +3,9 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { addDays, dateStr, dayLabel, fmtClock, rupee } from '../../../lib/format.js'
-import { bookDeliveries, bookEntries, bookPeople, booksOrders, dayShort, deleteEntry, saveEntry, setDelivered } from '../../../lib/books.js'
+import { bookDeliveries, bookEntries, bookPeople, booksOrders, dayShort, deleteEntry, saveEntry } from '../../../lib/books.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
-import { DeleteButton, Empty, Field, Msg, PersonSelect } from './BooksBits.jsx'
+import { DeleteButton, Empty, Field, Msg } from './BooksBits.jsx'
 
 const keyOf = (o) => `${o.kind}:${o.id}`
 
@@ -17,7 +17,7 @@ async function load(day) {
 
 // Admin → Hisaab → Day book: one day's grocery and food orders. Tick one or more and write what they earned
 // (one line for one order, or one line for several together). Who delivered is filled in by itself when the rider taps
-// Delivered (update 136); it can be changed by hand.
+// Delivered (update 136), and the work day counts with or without a profit line.
 export default function BooksDay() {
   const [day, setDay] = useState(dateStr())
   const { data, error, reload } = useData(() => load(day), [day])
@@ -25,7 +25,6 @@ export default function BooksDay() {
   const [msg, setMsg] = useState(null)
   const [busy, setBusy] = useState(false)
   const [profit, setProfit] = useState({ amount: '', note: '' })
-  const [rider, setRider] = useState('')
 
   const go = (d) => {
     setDay(d)
@@ -47,7 +46,6 @@ export default function BooksDay() {
   const chosen = orders.filter((o) => picked.has(keyOf(o)))
   const dayProfit = profits.reduce((s, e) => s + Number(e.amount), 0)
   const delivered = new Set(Object.values(riderOf)).size
-  const hasDeliveryBoys = people.some((p) => p.active)
 
   const toggle = (o) => {
     const next = new Set(picked)
@@ -78,16 +76,11 @@ export default function BooksDay() {
     setPicked(new Set())
   }, chosen.length ? `Profit written for ${chosen.length} order${chosen.length === 1 ? '' : 's'}.` : 'Profit written for the day.')
 
-  const tickRider = (list, personId) => run(async () => {
-    await setDelivered(list, personId)
-    if (list === chosen) setPicked(new Set())
-  }, personId ? `${nameOf(personId)} ticked for ${list.length} order${list.length === 1 ? '' : 's'}.` : 'Delivery boy cleared.')
-
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Day book</h1>
-        <p className="text-sm text-neutral-500">Tick orders, write what they earned. Who delivered fills in by itself.</p>
+        <p className="text-sm text-neutral-500">Tick orders, write what they earned. Who delivered and the work day count by themselves, with or without profit.</p>
       </div>
 
       <div className={`${lcard} flex items-center gap-2 p-2`}>
@@ -139,7 +132,7 @@ export default function BooksDay() {
                       {p ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Profit {rupee(p.amount)}{(p.orders?.length ?? 0) > 1 ? ` (with ${p.orders.length - 1} more)` : ''}</span>
                         : <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">No profit written</span>}
                       {r ? <span className="rounded-full bg-sky-100 px-2 py-0.5 font-semibold text-sky-800">🛵 {nameOf(r) || 'Delivery boy'}{tickOf[keyOf(o)].by_hand === false ? '' : ' · by hand'}</span>
-                        : hasDeliveryBoys && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">{['completed', 'delivered'].includes(o.status) ? 'No name yet' : 'Not delivered yet'}</span>}
+                        : <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">{['completed', 'delivered'].includes(o.status) ? 'No name yet' : 'Not delivered yet'}</span>}
                     </div>
                   </div>
                 </li>
@@ -160,20 +153,6 @@ export default function BooksDay() {
             <Field label="Note (optional)"><input className={lfield} maxLength={500} value={profit.note} onChange={(e) => setProfit({ ...profit, note: e.target.value })} placeholder="e.g. after rider pay" /></Field>
           </div>
           <button type="button" disabled={busy || !profit.amount} onClick={writeProfit} className={`${lbtnDark} w-full`}>Write profit</button>
-        </section>
-      )}
-
-      {data && orders.length > 0 && (
-        <section className={`${lcard} space-y-3 p-4`}>
-          <h2 className="font-bold">Change who delivered, by hand</h2>
-          <p className="text-xs text-neutral-500">Only when the name above is wrong. Tick the orders first; your choice stays.</p>
-          {hasDeliveryBoys ? (
-            <>
-              <PersonSelect people={people} value={rider} onChange={setRider} placeholder="Pick the delivery boy" />
-              <button type="button" disabled={busy || !rider || !chosen.length} onClick={() => tickRider(chosen, rider)} className={`${lbtnDark} w-full`}>{chosen.length ? `Save for ${chosen.length} ticked order${chosen.length === 1 ? '' : 's'}` : 'Tick orders above first'}</button>
-              <button type="button" disabled={busy || !chosen.length} onClick={() => tickRider(chosen, null)} className="text-xs font-semibold text-neutral-500 disabled:opacity-40">Clear the delivery boy of the ticked orders</button>
-            </>
-          ) : <p className="text-sm text-neutral-500">Add a delivery boy in Hisaab → People first.</p>}
         </section>
       )}
 
