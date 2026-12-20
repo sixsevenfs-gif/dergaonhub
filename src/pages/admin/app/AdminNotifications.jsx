@@ -3,7 +3,7 @@ import { AlarmClock, Bell, ImagePlus, Send, Smartphone, X } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
-import { AUDIENCES, MAX_SCHEDULED, pushAudience, pushCampaigns, pushTimer, schedulePush, sendPush, shrunkNote, uploadAppMedia } from '../../../lib/appAdmin.js'
+import { AUDIENCES, MAX_SCHEDULED, NAME, hasName, withName, pushAudience, pushCampaigns, pushTimer, schedulePush, sendPush, shrunkNote, uploadAppMedia } from '../../../lib/appAdmin.js'
 import ScheduledPushes from './ScheduledPushes.jsx'
 import { QUICK_TIMES, nextAt, whenText } from '../../../lib/schedule.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
@@ -19,6 +19,8 @@ const phonesIn = (text) => [...new Set((text.match(/[6-9][0-9]{9}/g) ?? []))]
 export default function AdminNotifications() {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [titlePlain, setTitlePlain] = useState('')
+  const [bodyPlain, setBodyPlain] = useState('')
   const [image, setImage] = useState('')
   const [shrunk, setShrunk] = useState(null)
   const [link, setLink] = useState('')
@@ -41,7 +43,10 @@ export default function AdminNotifications() {
 
   const waiting = (history ?? []).filter((c) => c.status === 'scheduled').sort((a, b) => a.send_at.localeCompare(b.send_at))
   const full = waiting.length >= MAX_SCHEDULED
+  const personal = hasName(title, body)
   const problem = !title.trim() ? 'Write a title.' : !body.trim() ? 'Write the message.'
+    : personal && (!titlePlain.trim() || !bodyPlain.trim()) ? 'Write it without the name too.'
+    : personal && hasName(titlePlain, bodyPlain) ? 'The wording without a name still has {name} in it.'
     : !link ? 'Choose what it opens (a website link must start with https://).'
     : audience === 'phones' && !phones.length ? 'Add at least one 10-digit number.'
     : later && full ? `${MAX_SCHEDULED} are already scheduled. Cancel one, or wait until one is sent.`
@@ -68,16 +73,18 @@ export default function AdminNotifications() {
     setMsg(null)
     try {
       if (later) {
-        const s = await schedulePush({ title, body, image, link, audience, phones, sendAt: new Date(sendAt) })
+        const s = await schedulePush({ title, body, titlePlain, bodyPlain, image, link, audience, phones, sendAt: new Date(sendAt) })
         if (s?.pending) setMsg({ ok: 'Sent to the owner for approval ✓' })
         else setMsg({ ok: `Scheduled for ${whenText(new Date(sendAt).toISOString())}. It goes out by itself, even if this page is closed.` })
       } else {
-        const r = await sendPush({ title, body, image, link, audience, phones })
+        const r = await sendPush({ title, body, titlePlain, bodyPlain, image, link, audience, phones })
         if (r?.pending) setMsg({ ok: 'Sent to the owner for approval ✓' })
         else setMsg({ ok: `Sent to ${r.sent ?? 0} phone${r.sent === 1 ? '' : 's'}${r.failed ? ` (${r.failed} could not be reached)` : ''}.` })
       }
       setTitle('')
       setBody('')
+      setTitlePlain('')
+      setBodyPlain('')
       setImage('')
       setShrunk(null)
       reload()
@@ -111,6 +118,18 @@ export default function AdminNotifications() {
           <span className="flex justify-between text-sm font-semibold"><span>Message</span><span className="font-normal text-neutral-400">{body.length}/180</span></span>
           <textarea className={`${lfield} mt-1 h-24 py-2`} maxLength={180} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Flat 10% off on fruits and vegetables today. Order now!" />
         </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setTitle(`${NAME}, ${title}`.slice(0, 60))} className={`${lbtnOutline} min-h-10 px-3 text-sm`}>+ Name in title</button>
+          <button type="button" onClick={() => setBody(`${body.trimEnd()} ${NAME}`.trim().slice(0, 180))} className={`${lbtnOutline} min-h-10 px-3 text-sm`}>+ Name in message</button>
+          <span className="text-xs text-neutral-500">{NAME} becomes each customer's first name.</span>
+        </div>
+        {personal && (
+          <div className="space-y-2 rounded-xl bg-neutral-50 p-3">
+            <p className="text-sm font-semibold">For phones whose name we don't know</p>
+            <input className={lfield} maxLength={60} value={titlePlain} onChange={(e) => setTitlePlain(e.target.value)} placeholder="Title without the name" aria-label="Title without the name" />
+            <textarea className={`${lfield} h-20 py-2`} maxLength={180} value={bodyPlain} onChange={(e) => setBodyPlain(e.target.value)} placeholder="Message without the name" aria-label="Message without the name" />
+          </div>
+        )}
 
         <div>
           <span className="text-sm font-semibold">Picture (optional)</span>
@@ -215,7 +234,7 @@ export default function AdminNotifications() {
       </div>
       </div>
       <aside className="lg:sticky lg:top-36 lg:self-start">
-        <PhoneFrame label="On the lock screen"><LockScreenPreview title={title} body={body} image={image} /></PhoneFrame>
+        <PhoneFrame label="On the lock screen"><LockScreenPreview title={withName(title)} body={withName(body)} image={image} /></PhoneFrame>
       </aside>
       </div>
     </div>

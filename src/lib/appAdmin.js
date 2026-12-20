@@ -68,7 +68,7 @@ export async function pushAudience(audience, phones = []) {
 
 export async function pushCampaigns() {
   if (!sb) return demo.campaigns.slice().reverse()
-  const { data, error } = await sb.from('push_campaigns').select('*').order('created_at', { ascending: false }).limit(40)
+  const { data, error } = await sb.from('push_campaigns').select('*').order('created_at', { ascending: false }).limit(100)
   if (error) {
     if (missing(error)) return null
     throw new Error(error.message)
@@ -76,9 +76,20 @@ export async function pushCampaigns() {
   return data
 }
 
+/** Update 139: {name} in a notification becomes each phone's first name; the plain wording is for phones without one. */
+export const NAME = '{name}'
+export const hasName = (title, body) => `${title} ${body}`.includes(NAME)
+export const withName = (text, name = 'Priya') => String(text ?? '').replaceAll(NAME, name)
+function plainPart({ title, body, titlePlain = '', bodyPlain = '' }) {
+  if (!hasName(title, body)) return {}
+  const row = { title_plain: titlePlain.trim(), body_plain: bodyPlain.trim() }
+  if (!row.title_plain || !row.body_plain || hasName(row.title_plain, row.body_plain)) throw new Error("Write it without the name too, for phones whose name we don't know.")
+  return row
+}
+
 /** Saves the notification and asks push-notify to send it now. Returns { targeted, sent, failed }. */
-async function sendPushNow({ title, body, image = '', link = '', audience = 'all', phones = [] }) {
-  const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones }
+async function sendPushNow({ title, body, titlePlain, bodyPlain, image = '', link = '', audience = 'all', phones = [] }) {
+  const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones, ...plainPart({ title, body, titlePlain, bodyPlain }) }
   if (!row.title || !row.body) throw new Error('Write a title and a message.')
   if (audience === 'phones' && !phones.length) throw new Error('Add at least one 10-digit number.')
   if (!sb) {
@@ -91,14 +102,14 @@ async function sendPushNow({ title, body, image = '', link = '', audience = 'all
 }
 
 /** Most notifications that can wait to be sent at once (the database checks it too, update 078). */
-export const MAX_SCHEDULED = 6
+export const MAX_SCHEDULED = 40
 
 /**
  * Saves a notification to be sent at `sendAt` (update 078). The database's own timer sends it then, whether or not
  * this page, the laptop or the phone is on.
  */
-async function schedulePushNow({ title, body, image = '', link = '', audience = 'all', phones = [], sendAt }) {
-  const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones, status: 'scheduled', send_at: new Date(sendAt).toISOString() }
+async function schedulePushNow({ title, body, titlePlain, bodyPlain, image = '', link = '', audience = 'all', phones = [], sendAt }) {
+  const row = { title: title.trim(), body: body.trim(), image: image.trim(), link: link.trim(), audience, phones, status: 'scheduled', send_at: new Date(sendAt).toISOString(), ...plainPart({ title, body, titlePlain, bodyPlain }) }
   if (!row.title || !row.body) throw new Error('Write a title and a message.')
   if (audience === 'phones' && !phones.length) throw new Error('Add at least one 10-digit number.')
   if (!(new Date(sendAt) > new Date(Date.now() + 60_000))) throw new Error('Choose a time at least 2 minutes from now.')

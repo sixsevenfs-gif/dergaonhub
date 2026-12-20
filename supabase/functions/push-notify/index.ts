@@ -341,6 +341,12 @@ async function scheduled(id: string) {
   return await sendCampaign(id)
 }
 
+// {name} becomes this phone's first name; without one, the wording the owner wrote for that.
+type Person = Target & { name?: string }
+const named = (c: { title: string; body: string; title_plain?: string; body_plain?: string }, name = '') => name
+  ? { title: c.title.replaceAll('{name}', name), body: c.body.replaceAll('{name}', name) }
+  : { title: c.title_plain ?? '', body: c.body_plain ?? '' }
+
 // Sends one saved notification. Taking it ("queued" → "sending") happens once, so two calls never send it twice.
 async function sendCampaign(id: string) {
   const claim = await db(`push_campaigns?id=eq.${id}&status=eq.queued`, {
@@ -349,12 +355,19 @@ async function sendCampaign(id: string) {
   const [c] = claim.ok ? await claim.json() : []
   if (!c) return json({ error: 'This one was already sent.' }, 409)
   try {
-    const targets: Target[] = await (await db('rpc/push_campaign_targets', {
+    // Update 139: with each phone's first name, in one JSON value (a list of rows stops at 1,000). Before 139: no names.
+    const people = await db('rpc/push_campaign_people', { method: 'POST', body: JSON.stringify({ p_campaign: id }) })
+    const targets: Person[] = await (people.ok ? people : await db('rpc/push_campaign_targets', {
       method: 'POST', body: JSON.stringify({ p_audience: c.audience, p_phones: c.phones ?? [] }),
     })).json()
-    const result = await sendAll(Array.isArray(targets) ? targets : [], {
-      title: c.title, body: c.body, link: c.link || SITE, kind: 'offer', channel: 'offers', image: c.image || undefined,
-    })
+    const note: Note = { title: c.title, body: c.body, link: c.link || SITE, kind: 'offer', channel: 'offers', image: c.image || undefined }
+    const result = await sendAll(Array.isArray(targets) ? targets : [], /\{name\}/.test(c.title + c.body)
+      ? async (t: Person) => {
+        const n = { ...note, ...named(c, t.name) }
+        if (!n.title || !n.body || /\{name\}/.test(n.title + n.body)) return { r: 'fail', why: 'No wording without a name.' }
+        return t.platform === 'ios' ? await sendIos(t.token, t.env, n) : await sendAndroid(t.token, n)
+      }
+      : note)
     await db(`push_campaigns?id=eq.${id}`, {
       method: 'PATCH',
       body: JSON.stringify({
