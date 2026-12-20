@@ -19,7 +19,7 @@ const check = ({ data, error }) => {
   return data
 }
 
-const ITEM_KEYS = ['restaurant_id', 'section', 'name', 'description', 'diet', 'price', 'shop_price', 'variants', 'photo', 'available', 'bestseller', 'sort']
+const ITEM_KEYS = ['restaurant_id', 'section', 'name', 'description', 'diet', 'price', 'shop_price', 'variants', 'photo', 'available', 'days', 'bestseller', 'sort']
 const pickItem = (it) => Object.fromEntries(ITEM_KEYS.filter((k) => k in it).map((k) => [k, it[k]]))
 
 export const supabaseStore = {

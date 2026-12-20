@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { store } from './store.js'
-import { DIETS } from './meta.js'
+import { DIETS, WEEK } from './meta.js'
 import { Area, Button, Chips, Field, Num, Sheet, Text, Toggle } from './ui.jsx'
 import { SinglePhoto } from './Photos.jsx'
 
-const blank = { section: '', name: '', description: '', diet: '', price: '', shop_price: '', variants: [], photo: '', available: true, bestseller: false }
+const blank = { section: '', name: '', description: '', diet: '', price: '', shop_price: '', variants: [], photo: '', available: true, days: null, bestseller: false }
 
 // Add or change one menu item. Only what is typed is saved; everything can stay empty.
 export default function ItemSheet({ item, restaurantId, sections, nextSort, toast, onClose, onSaved, onDeleted }) {
@@ -76,6 +76,7 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
         variants,
         photo: f.photo,
         available: f.available,
+        days: f.days?.length && f.days.length < 7 ? [...f.days].sort() : null, // update 140; null = every day
         bestseller: f.bestseller,
         ...(isNew ? { sort: nextSort() } : {}),
       }
@@ -199,6 +200,19 @@ export default function ItemSheet({ item, restaurantId, sections, nextSort, toas
         </Field>
         <div className="card space-y-3 p-3.5">
           <Toggle checked={f.available} onChange={(v) => set('available', v)} label="Available now" hint="Switch off when it is finished for the day." />
+          <div>
+            <p className="text-[14px] font-semibold">Days</p>
+            <p className="mb-2 text-[12px] text-muted">{f.days?.length ? 'On other days customers see it as not available.' : 'Every day. Tap days to sell it only on those.'}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {WEEK.map(([d, name]) => {
+                const on = !!f.days?.includes(d)
+                return (
+                  <button key={d} type="button" aria-pressed={on} onClick={() => set('days', on ? f.days.filter((x) => x !== d) : [...(f.days ?? []), d])}
+                    className={`press min-h-10 rounded-full border px-3 text-[12.5px] font-semibold ${on ? 'border-fd-red bg-fd-red text-white' : 'border-line bg-white'}`}>{name}</button>
+                )
+              })}
+            </div>
+          </div>
           <Toggle checked={f.bestseller} onChange={(v) => set('bestseller', v)} label="Bestseller" hint="Their most ordered dishes." />
         </div>
       </div>

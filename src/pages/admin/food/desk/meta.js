@@ -88,3 +88,7 @@ export function priceText(item) {
   if (v.length) return v.map((x) => `${x.label || '—'} ${money(x.price)}${x.shop ? ` (shop ${money(x.shop)})` : ''}`.trim()).join(' · ')
   return `${money(item.price)}${item.shop_price ? ` · shop ${money(item.shop_price)}` : ''}`
 }
+
+// Days a dish is sold (update 140): the number is the database's (0 = Sunday), Monday first on the page.
+export const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']]
+export const daysText = (days) => WEEK.filter(([d]) => days.includes(d)).map(([, n]) => n).join(', ')

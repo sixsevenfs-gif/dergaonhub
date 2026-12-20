@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ClipboardCopy, ClipboardPaste, Download, Plus, Search, Star, Trash2, UtensilsCrossed } from 'lucide-react'
 import { store } from './store.js'
-import { DIETS, priceText } from './meta.js'
+import { DIETS, daysText, priceText } from './meta.js'
 import { Button, Switch } from './ui.jsx'
 import ItemSheet from './ItemSheet.jsx'
 import PasteMenu from './PasteMenu.jsx'
@@ -156,7 +156,7 @@ export default function MenuTab({ r, items, setItems, toast }) {
                           <span className="truncate text-[14px] font-semibold">{it.name || 'Unnamed item'}</span>
                           {it.bestseller && <Star size={13} className="shrink-0 fill-fd-yellow text-fd-yellow" />}
                         </span>
-                        <span className="block truncate text-[12.5px] text-muted">{priceText(it) || 'No price yet'}{it.available ? '' : ' · Not available'}</span>
+                        <span className="block truncate text-[12.5px] text-muted">{priceText(it) || 'No price yet'}{it.days?.length ? ` · Only ${daysText(it.days)}` : ''}{it.available ? '' : ' · Not available'}</span>
                       </span>
                     </button>
                     <Switch small checked={!!it.available} onClick={() => toggle(it)} />
