@@ -77,7 +77,7 @@ import BooksBalance from './pages/admin/books/BooksBalance.jsx'
 import BooksPeople from './pages/admin/books/BooksPeople.jsx'
 import BooksNotes from './pages/admin/books/BooksNotes.jsx'
 import BooksBills from './pages/admin/books/BooksBills.jsx'
-import BooksDeliveries from './pages/admin/books/BooksDeliveries.jsx'
+import DeliveryLog from './pages/admin/delivery/DeliveryLog.jsx'
 import Collect from './pages/collect/Collect.jsx'
 import Supplier from './pages/supplier/Supplier.jsx'
 import Partner from './pages/partner/Partner.jsx'
@@ -194,6 +194,7 @@ export default function App() {
           <Route path="riders/signups" element={<Navigate to="/admin/join" replace />} />
           <Route path="join" element={<OwnerOnly><JoinRequests kind="riders" /></OwnerOnly>} />
           <Route path="join/restaurants" element={<OwnerOnly><JoinRequests kind="restaurants" /></OwnerOnly>} />
+          <Route path="riders/log" element={<OwnerOnly><DeliveryLog /></OwnerOnly>} />
           <Route path="riders/times" element={<DeliveryTimes />} />
           <Route path="riders/pay" element={<OwnerOnly><RiderPay /></OwnerOnly>} />
           {/* Hisaab (update 090): only while BOOKS_ON (config.js). */}
@@ -206,7 +207,7 @@ export default function App() {
               <Route path="books/people" element={<OwnerOnly><BooksPeople /></OwnerOnly>} />
               <Route path="books/notes" element={<OwnerOnly><BooksNotes /></OwnerOnly>} />
               <Route path="books/bills" element={<OwnerOnly><BooksBills /></OwnerOnly>} />
-              <Route path="books/deliveries" element={<OwnerOnly><BooksDeliveries /></OwnerOnly>} />
+              <Route path="books/deliveries" element={<OwnerOnly><DeliveryLog /></OwnerOnly>} />
             </>
           )}
         </Route>

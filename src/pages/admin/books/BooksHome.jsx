@@ -28,7 +28,7 @@ export default function BooksHome() {
   const bal = balanceBook(data.entries)
   const lastSet = [...data.entries].reverse().find((e) => e.kind === 'balance_set')
   const givers = s.byPerson.filter((r) => r.paid > 0 || r.putIn > 0).sort((a, b) => b.paid + b.putIn - (a.paid + a.putIn))
-  const riders = s.byPerson.filter((r) => r.person.role === 'delivery' && (r.person.active || r.orders > 0))
+  const riders = s.byPerson.filter((r) => r.orders > 0 || (r.person.role === 'delivery' && r.person.active))
   const csvRows = data.entries.filter((e) => inRange(e.entry_date, range))
 
   return (
@@ -100,7 +100,7 @@ export default function BooksHome() {
 
       <section className={`${lcard} p-4`}>
         <h2 className="flex items-center gap-2 font-bold"><Bike size={18} /> Delivery boys</h2>
-        <p className="text-xs text-neutral-500">From the ticks in the Day book: days worked and orders delivered in this period.</p>
+        <p className="text-xs text-neutral-500">Days worked and orders delivered in this period, filled in when a rider taps Delivered.</p>
         {riders.length ? (
           <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200">
             <table className="w-full text-sm">
@@ -119,7 +119,7 @@ export default function BooksHome() {
               </tbody>
             </table>
           </div>
-        ) : <div className="mt-3"><Empty>Add a delivery boy in People, then tick his orders in the Day book.</Empty></div>}
+        ) : <div className="mt-3"><Empty>Nobody has delivered in this period.</Empty></div>}
       </section>
     </div>
   )

@@ -10,13 +10,14 @@ import { DeleteButton, Empty, Field, Msg, PersonSelect } from './BooksBits.jsx'
 const keyOf = (o) => `${o.kind}:${o.id}`
 
 async function load(day) {
-  const [orders, people, entries, deliveries] = await Promise.all([booksOrders(day), bookPeople(), bookEntries(), bookDeliveries(day)])
+  const [orders, people, entries, deliveries] = await Promise.all([booksOrders(day), bookPeople(), bookEntries(), bookDeliveries(day, addDays(day, 5))])
   if ([orders, people, entries, deliveries].includes(null)) return null
   return { orders, people, entries, deliveries }
 }
 
 // Admin → Hisaab → Day book: one day's grocery and food orders. Tick one or more and write what they earned
-// (one line for one order, or one line for several together), and tick which delivery boy took them.
+// (one line for one order, or one line for several together). Who delivered is filled in by itself when the rider taps
+// Delivered (update 136); it can be changed by hand.
 export default function BooksDay() {
   const [day, setDay] = useState(dateStr())
   const { data, error, reload } = useData(() => load(day), [day])
@@ -38,12 +39,15 @@ export default function BooksDay() {
   const profits = (data?.entries ?? []).filter((e) => e.kind === 'profit' && e.entry_date === day)
   const profitOf = {}
   for (const e of profits) for (const o of e.orders ?? []) profitOf[`${o.kind}:${o.id}`] = e
-  const riderOf = Object.fromEntries((data?.deliveries ?? []).map((d) => [`${d.order_kind}:${d.order_id}`, d.person_id]))
+  const tickOf = Object.fromEntries((data?.deliveries ?? []).map((d) => [`${d.order_kind}:${d.order_id}`, d]))
+  const riderOf = Object.fromEntries(orders.filter((o) => tickOf[keyOf(o)]).map((o) => [keyOf(o), tickOf[keyOf(o)].person_id]))
+  const perBoy = {}
+  for (const id of Object.values(riderOf)) perBoy[id] = (perBoy[id] ?? 0) + 1
   const nameOf = (id) => people.find((p) => p.id === id)?.name ?? ''
   const chosen = orders.filter((o) => picked.has(keyOf(o)))
   const dayProfit = profits.reduce((s, e) => s + Number(e.amount), 0)
   const delivered = new Set(Object.values(riderOf)).size
-  const hasDeliveryBoys = people.some((p) => p.role === 'delivery' && p.active)
+  const hasDeliveryBoys = people.some((p) => p.active)
 
   const toggle = (o) => {
     const next = new Set(picked)
@@ -83,7 +87,7 @@ export default function BooksDay() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Day book</h1>
-        <p className="text-sm text-neutral-500">Tick orders, write what they earned, and tick who delivered them.</p>
+        <p className="text-sm text-neutral-500">Tick orders, write what they earned. Who delivered fills in by itself.</p>
       </div>
 
       <div className={`${lcard} flex items-center gap-2 p-2`}>
@@ -98,6 +102,12 @@ export default function BooksDay() {
         <Small label="Profit written" value={rupee(dayProfit)} />
         <Small label="Delivery boys" value={delivered} />
       </div>
+
+      {delivered > 0 && (
+        <div className={`${lcard} flex flex-wrap gap-2 p-3 text-sm`}>
+          {Object.entries(perBoy).sort((a, b) => b[1] - a[1]).map(([id, n]) => <span key={id} className="rounded-full bg-sky-100 px-3 py-1 font-semibold text-sky-900">{nameOf(id) || 'Delivery boy'} · {n} order{n === 1 ? '' : 's'}</span>)}
+        </div>
+      )}
 
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>}
       {!data && !error && <p className="text-sm text-neutral-500">Loading…</p>}
@@ -128,8 +138,8 @@ export default function BooksDay() {
                     <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
                       {p ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Profit {rupee(p.amount)}{(p.orders?.length ?? 0) > 1 ? ` (with ${p.orders.length - 1} more)` : ''}</span>
                         : <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">No profit written</span>}
-                      {r ? <span className="rounded-full bg-sky-100 px-2 py-0.5 font-semibold text-sky-800">🛵 {nameOf(r) || 'Delivery boy'}</span>
-                        : hasDeliveryBoys && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">No delivery boy ticked</span>}
+                      {r ? <span className="rounded-full bg-sky-100 px-2 py-0.5 font-semibold text-sky-800">🛵 {nameOf(r) || 'Delivery boy'}{tickOf[keyOf(o)].by_hand === false ? '' : ' · by hand'}</span>
+                        : hasDeliveryBoys && <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-500">{['completed', 'delivered'].includes(o.status) ? 'No name yet' : 'Not delivered yet'}</span>}
                     </div>
                   </div>
                 </li>
@@ -155,14 +165,12 @@ export default function BooksDay() {
 
       {data && orders.length > 0 && (
         <section className={`${lcard} space-y-3 p-4`}>
-          <h2 className="font-bold">Who delivered {chosen.length ? `the ${chosen.length} ticked order${chosen.length === 1 ? '' : 's'}` : 'them'}</h2>
+          <h2 className="font-bold">Change who delivered, by hand</h2>
+          <p className="text-xs text-neutral-500">Only when the name above is wrong. Tick the orders first; your choice stays.</p>
           {hasDeliveryBoys ? (
             <>
-              <PersonSelect people={people} role="delivery" value={rider} onChange={setRider} placeholder="Pick the delivery boy" />
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={busy || !rider || !chosen.length} onClick={() => tickRider(chosen, rider)} className={lbtnDark}>Tick ticked orders</button>
-                <button type="button" disabled={busy || !rider} onClick={() => tickRider(orders, rider)} className={lbtnOutline}>He delivered all</button>
-              </div>
+              <PersonSelect people={people} value={rider} onChange={setRider} placeholder="Pick the delivery boy" />
+              <button type="button" disabled={busy || !rider || !chosen.length} onClick={() => tickRider(chosen, rider)} className={`${lbtnDark} w-full`}>{chosen.length ? `Save for ${chosen.length} ticked order${chosen.length === 1 ? '' : 's'}` : 'Tick orders above first'}</button>
               <button type="button" disabled={busy || !chosen.length} onClick={() => tickRider(chosen, null)} className="text-xs font-semibold text-neutral-500 disabled:opacity-40">Clear the delivery boy of the ticked orders</button>
             </>
           ) : <p className="text-sm text-neutral-500">Add a delivery boy in Hisaab → People first.</p>}

@@ -92,7 +92,7 @@ export default function BooksPeople() {
                   <p className="mt-1 text-sm">
                     {r.person.role === 'delivery'
                       ? `${r.days} day${r.days === 1 ? '' : 's'} worked · ${r.orders} order${r.orders === 1 ? '' : 's'} delivered`
-                      : `Paid ${rupee(r.paid)} · Put in ${rupee(r.putIn)}`}
+                      : `Paid ${rupee(r.paid)} · Put in ${rupee(r.putIn)}${r.orders ? ` · ${r.days} day${r.days === 1 ? '' : 's'} worked · ${r.orders} delivered` : ''}`}
                   </p>
                 </div>
                 <Toggle checked={r.person.active} onChange={(on) => run(() => savePerson({ ...r.person, active: on }))} label={`${r.person.name} active`} />

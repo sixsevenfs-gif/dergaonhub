@@ -76,6 +76,7 @@ const NAV = {
   ],
   delivery: [
     ['/admin/riders', 'Riders', null, Bike],
+    ['/admin/riders/log', 'Who delivered', null, ClipboardList],
     ['/admin/riders/times', 'Delivery times', null, CalendarClock],
     ['/admin/riders/pay', 'Pay', null, HandCoins],
   ],
@@ -101,13 +102,13 @@ const BOTTOM = {
   food: ['/admin/food', '/admin/food/orders', '/admin/food/restaurants', '/admin/food/payouts'],
   support: ['/admin/support', '/admin/complaints', '/admin/support-replies', '/admin/support-report'],
   join: ['/admin/join', '/admin/join/restaurants'],
-  delivery: ['/admin/riders', '/admin/riders/times', '/admin/riders/pay'],
+  delivery: ['/admin/riders', '/admin/riders/log', '/admin/riders/times', '/admin/riders/pay'],
   app: NAV.app.slice(0, 4).map(([to]) => to),
   books: ['/admin/books', '/admin/books/day', '/admin/books/expenses', '/admin/books/balance'],
 }
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', '/admin/riders/log', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
