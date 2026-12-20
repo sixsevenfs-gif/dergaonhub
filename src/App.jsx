@@ -42,6 +42,8 @@ import AdminDeal from './pages/admin/AdminDeal.jsx'
 import AdminCarts from './pages/admin/AdminCarts.jsx'
 import AdminSurvey from './pages/admin/AdminSurvey.jsx'
 import AdminSupplier from './pages/admin/AdminSupplier.jsx'
+import AdminShop from './pages/admin/AdminShop.jsx'
+import Seller from './pages/seller/Seller.jsx'
 import AdminApprovals from './pages/admin/AdminApprovals.jsx'
 import FoodHome from './pages/admin/food/FoodHome.jsx'
 import FoodOrders from './pages/admin/food/FoodOrders.jsx'
@@ -141,6 +143,8 @@ export default function App() {
         <Route path="/restaurant" element={<RestaurantPage />} />
         <Route path="/collect" element={<Collect />} />
         <Route path="/supplier" element={<Supplier />} />
+        {/* A grocery shop that supplies Jholzo (update 142). */}
+        <Route path="/seller" element={<Seller />} />
         {/* The executive's link: the same dashboard, it shows only what an executive may use. */}
         <Route path="/executive" element={<Navigate to="/admin" replace />} />
 
@@ -168,6 +172,7 @@ export default function App() {
           <Route path="delete-orders" element={<OwnerOnly><AdminDeleteOrders /></OwnerOnly>} />
           <Route path="survey" element={<OwnerOnly><AdminSurvey /></OwnerOnly>} />
           <Route path="sabzi" element={<OwnerOnly><AdminSupplier /></OwnerOnly>} />
+          <Route path="shop/:id" element={<OwnerOnly><AdminShop /></OwnerOnly>} />
           <Route path="approvals" element={<OwnerOnly><AdminApprovals /></OwnerOnly>} />
           <Route path="food" element={<FoodHome />} />
           <Route path="food/orders" element={<FoodOrders />} />

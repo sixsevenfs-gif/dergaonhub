@@ -47,6 +47,7 @@ const NAV = {
     ['/admin/waitlist', 'Waitlist', 'waitlist', ListChecks],
     ['/admin/survey', 'Wholesale prices', null, ScanBarcode],
     ['/admin/sabzi', 'Sabzi supplier', null, Carrot],
+    ['/admin/shop/ranjit', 'Ranjit Store', null, Store],
     ['/admin/approvals', 'Approvals', 'approvals', ClipboardCheck],
     ['/admin/delete-orders', 'Delete orders', null, Trash2],
   ],
@@ -108,7 +109,7 @@ const BOTTOM = {
 }
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', '/admin/riders/log', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/shop/ranjit', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', '/admin/riders/log', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
