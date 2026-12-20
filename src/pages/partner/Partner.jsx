@@ -11,7 +11,7 @@ import { stageOf } from './stage.js'
 import { card } from '../../components/ui.js'
 import { adminSignOut, getStore, partnerCheck, partnerOrders, partnerSession, riderDayMoney, riderGiveBack } from '../../lib/store.js'
 import FoodRides from './FoodRides.jsx'
-import RestaurantHome from '../restaurant/RestaurantHome.jsx'
+import { RestaurantSide } from '../restaurant/StockHome.jsx'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { addDays, dateStr, rupee, withLateExpress } from '../../lib/format.js'
@@ -26,7 +26,7 @@ export default function Partner() {
   const { data: session, error, reload } = useData(partnerSession)
   if (session === undefined && !error) return null
   if (!session?.role) return <PartnerLogin onDone={reload} denied={!!session?.email} />
-  if (session.role === 'restaurant') return <RestaurantHome session={session} />
+  if (session.role === 'restaurant') return <RestaurantSide session={session} />
   return <PartnerRun session={session} />
 }
 

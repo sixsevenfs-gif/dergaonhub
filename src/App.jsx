@@ -80,6 +80,7 @@ import BooksBills from './pages/admin/books/BooksBills.jsx'
 import DeliveryLog from './pages/admin/delivery/DeliveryLog.jsx'
 import Collect from './pages/collect/Collect.jsx'
 import Supplier from './pages/supplier/Supplier.jsx'
+import RestaurantPage from './pages/restaurant/StockHome.jsx'
 import Partner from './pages/partner/Partner.jsx'
 
 import NotFound from './pages/NotFound.jsx'
@@ -136,6 +137,8 @@ export default function App() {
         <Route path="/lucky-draw" element={shop(<LuckyDraw />)} />
 
         <Route path="/partner" element={<Partner />} />
+        {/* A restaurant on its phone: shop open / closed, dishes finished (update 141). */}
+        <Route path="/restaurant" element={<RestaurantPage />} />
         <Route path="/collect" element={<Collect />} />
         <Route path="/supplier" element={<Supplier />} />
         {/* The executive's link: the same dashboard, it shows only what an executive may use. */}

@@ -237,6 +237,17 @@ export function restaurantApplicationMessage(a: Row) {
 }
 
 // Update 127: a customer was blocked automatically (2 orders not taken). One message per block.
+// Update 141: what a restaurant changed on its own page (one message for all its taps; the last of each dish counts).
+export function restaurantChangeMessage(list: Row[], restaurant: string) {
+  const last = new Map(list.map((c) => [String(c.subject), c]))
+  return [
+    `🏪 <b>${esc(restaurant || 'A restaurant')}</b>`,
+    ...[...last.values()].slice(0, 25).map((c) => `${/^Closed/.test(String(c.what)) ? '🔴' : /^Opened|in stock/.test(String(c.what)) ? '🟢' : '🍽️'} ${esc(String(c.what))}`),
+    ...(last.size > 25 ? [`and ${last.size - 25} more`] : []),
+    `🕘 ${stamp(String(list[list.length - 1].at))}`,
+  ].join('\n')
+}
+
 export function blockMessage(a: Row) {
   const grocery = a.kind === 'grocery'
   const orders = (Array.isArray(a.orders) ? a.orders : []) as Row[]

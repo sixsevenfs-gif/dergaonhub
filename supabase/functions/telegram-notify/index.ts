@@ -5,7 +5,7 @@
 // Deploy:  npx supabase functions deploy telegram-notify --no-verify-jwt --project-ref <your project ref>
 // Secrets: npx supabase secrets set TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... --project-ref <your project ref>
 //          (TELEGRAM_CHAT_ID can be several ids separated by commas, e.g. you and a rider.)
-import { appUserMessage, blockMessage, cancelMessage, foodCancelMessage, foodOrderMessage, foodRequestMessage, restaurantApplicationMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
+import { restaurantChangeMessage, appUserMessage, blockMessage, cancelMessage, foodCancelMessage, foodOrderMessage, foodRequestMessage, restaurantApplicationMessage, orderMessage, supportNewMessage, supportReplyMessage, utrMessage } from './message.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -206,6 +206,19 @@ async function deliveryEvent(id: string) {
   return json({ sent: true })
 }
 
+// Update 141: a restaurant closed or opened its shop, or marked dishes finished (its taps come together).
+async function restaurantChange(batch: string) {
+  if (!UUID.test(batch)) return json({ error: 'bad request' }, 400)
+  const list = await rows(`restaurant_changes?batch=eq.${batch}&order=id&select=*`)
+  if (!list.length || Date.now() - new Date(list[0].at).getTime() > 60 * 60_000) return json({ sent: false, reason: 'old' })
+  if (!(await claim(`batch=eq.${batch}&tg_sent_at=is.null`, { tg_sent_at: new Date().toISOString() }, 'restaurant_changes'))) {
+    return json({ sent: false, reason: 'already sent' })
+  }
+  const [r] = await rows(`food_restaurants?id=eq.${list[0].restaurant_id}&select=name`)
+  const results = await sendAll(restaurantChangeMessage(list, String(r?.name ?? '').trim()))
+  return json({ sent: results.some((x: { ok: boolean }) => x.ok), results })
+}
+
 // Update 127: a customer was blocked automatically. Fresh blocks only, and each block once (tg_sent_at).
 async function customerBlocked(id: string) {
   if (!/^[0-9]+$/.test(id)) return json({ error: 'bad request' }, 400)
@@ -223,7 +236,8 @@ async function customerBlocked(id: string) {
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405)
   try {
-    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id, request_id, application_id, alert_id } = await req.json()
+    const { order_id, food_order_id, kind, ticket_id, message_id, login_id, event_id, request_id, application_id, alert_id, batch } = await req.json()
+    if (kind === 'restaurant_change') return await restaurantChange(String(batch ?? ''))
     if (kind === 'customer_blocked') return await customerBlocked(String(alert_id ?? ''))
     if (kind === 'restaurant_application') return await restaurantApplication(String(application_id ?? ''))
     if (kind === 'rider_application') return await riderApplication(String(application_id ?? ''))
