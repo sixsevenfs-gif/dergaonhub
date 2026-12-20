@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import Toggle from '../../../components/Toggle.jsx'
 import { useData } from '../../../lib/useData.js'
@@ -100,6 +101,7 @@ export default function BooksPeople() {
               <div className="mt-2 flex items-center gap-4">
                 <button type="button" onClick={() => { setEditing(r.person.id); setForm({ name: r.person.name, role: r.person.role, phone: r.person.phone, note: r.person.note }); setMsg(null); window.scrollTo({ top: 0 }) }}
                   className="text-xs font-semibold text-neutral-700">Change</button>
+                {r.orders > 0 && <Link to={`/admin/books/deliveries?${new URLSearchParams({ person: r.person.name, from: '2000-01-01', to: '2999-12-31' })}`} className="text-xs font-semibold text-emerald-800">Delivery details</Link>}
                 <DeleteButton onDelete={() => run(() => deletePerson(r.person.id))} />
               </div>
             </li>

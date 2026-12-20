@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Bike, ChevronDown, Link2, Search, Smartphone, X } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
@@ -29,17 +30,26 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 // Admin → Delivery → Who delivered, and Admin → Hisaab → Deliveries (update 136). Which account delivered which order
 // on which day and from which phone; tap an order for every step of it.
+// ?person=Babu&from=…&to=… (Details in Hisaab) shows one person's orders only.
 export default function DeliveryLog() {
   const p = presets()
   const full = isFullAdmin()
-  const [range, setRange] = useState({ key: 'week', from: p[2][2], to: p[2][3] })
+  const [params, setParams] = useSearchParams()
+  const person = params.get('person') ?? ''
+  const [range, setRange] = useState(() => {
+    const from = params.get('from')
+    const to = params.get('to')
+    if (!/^\d{4}-\d\d-\d\d$/.test(from ?? '') || !/^\d{4}-\d\d-\d\d$/.test(to ?? '')) return { key: 'week', from: p[2][2], to: p[2][3] }
+    const all = p[5]
+    return { key: '', from: from < all[2] ? all[2] : from, to: to > all[3] ? all[3] : to }
+  })
   const { data, error, reload } = useData(() => deliveryLog(range.from, range.to), [range.from, range.to])
   const [view, setView] = useState('days')
   const [who, setWho] = useState('')
   const [story, setStory] = useState('')
   const [text, setText] = useState('')
 
-  const orders = useMemo(() => (data?.orders ?? []).filter((o) => !who || o.account_id === who), [data, who])
+  const orders = useMemo(() => (data?.orders ?? []).filter((o) => (person ? o.person === person : !who || o.account_id === who)), [data, who, person])
   const days = useMemo(() => {
     const by = {}
     for (const o of orders) (by[o.day] ??= []).push(o)
@@ -55,9 +65,17 @@ export default function DeliveryLog() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-black"><Bike size={24} /> Who delivered</h1>
-        <p className="text-sm text-neutral-600">From each rider&apos;s own login. Tap an order to see every step of it.</p>
+        <h1 className="flex items-center gap-2 text-2xl font-black"><Bike size={24} /> {person ? `${person}: all deliveries` : 'Who delivered'}</h1>
+        <p className="text-sm text-neutral-600">{person ? 'The orders counted for this person in Hisaab. Tap one to see every step of it.' : "From each rider's own login. Tap an order to see every step of it."}</p>
+        {person && <button type="button" onClick={() => setParams({}, { replace: true })} className={`${lbtnOutline} mt-2 text-sm`}>See everyone</button>}
       </div>
+      {person && data && (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[['Days', days.length], ['Orders', orders.length], ['Cash', rupee(orders.reduce((s, o) => s + Number(o.cash), 0))]].map(([k, v]) => (
+            <div key={k} className={`${lcard} px-2 py-3`}><p className="text-lg font-bold tabular-nums">{v}</p><p className="text-[11px] text-neutral-500">{k}</p></div>
+          ))}
+        </div>
+      )}
 
       <form onSubmit={find} className="flex gap-2">
         <input className={lfield} value={text} onChange={(e) => setText(e.target.value)} placeholder="Order number, like DG-1200" aria-label="Order number" />
@@ -76,18 +94,18 @@ export default function DeliveryLog() {
         <label className="text-xs text-neutral-500">To<input type="date" className={lfield} value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, key: '', to: e.target.value })} /></label>
       </div>
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-neutral-200/70 p-1" role="tablist">
+      {!person && <div className="grid grid-cols-2 gap-1 rounded-xl bg-neutral-200/70 p-1" role="tablist">
         {[['days', 'Day by day'], ['accounts', 'Accounts and phones']].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
             className={`h-10 rounded-lg text-sm font-semibold ${view === k ? 'bg-white shadow' : 'text-neutral-600'}`}>{label}</button>
         ))}
-      </div>
+      </div>}
       {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>}
       {!data && !error && <p className="text-sm text-neutral-500">Loading…</p>}
 
-      {data && view === 'days' && (
+      {data && (person || view === 'days') && (
         <>
-          {names.length > 1 && (
+          {!person && names.length > 1 && (
             <div className="flex flex-wrap gap-2">
               {[['', 'Everyone'], ...names].map(([id, name]) => (
                 <button key={id ?? 'none'} type="button" aria-pressed={who === id} onClick={() => setWho(id)}
@@ -95,11 +113,11 @@ export default function DeliveryLog() {
               ))}
             </div>
           )}
-          {days.length ? days.map(([day, list]) => <Day key={day} day={day} list={list} onOpen={(n) => { setStory(n); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />)
+          {days.length ? days.map(([day, list]) => <Day key={day} day={day} list={list} />)
             : <Empty>No deliveries on these dates.</Empty>}
         </>
       )}
-      {data && view === 'accounts' && <Accounts accounts={data.accounts} orders={data.orders} />}
+      {data && !person && view === 'accounts' && <Accounts accounts={data.accounts} orders={data.orders} />}
 
       {/* Hisaab stays out of the limited /admin. */}
       {data && full && <Compare range={range} onChanged={reload} />}
@@ -108,7 +126,8 @@ export default function DeliveryLog() {
   )
 }
 
-function Day({ day, list, onOpen }) {
+function Day({ day, list }) {
+  const [open, setOpen] = useState('')
   const count = {}
   for (const o of list) count[o.account] = (count[o.account] ?? 0) + 1
   return (
@@ -122,17 +141,20 @@ function Day({ day, list, onOpen }) {
       <ul className="divide-y divide-neutral-100">
         {list.map((o) => (
           <li key={`${o.kind}${o.id}`}>
-            <button type="button" onClick={() => onOpen(o.number)} className="flex w-full items-start gap-3 px-4 py-3 text-left active:bg-neutral-50">
+            <button type="button" aria-expanded={open === o.number} onClick={() => setOpen(open === o.number ? '' : o.number)} className="flex w-full items-start gap-3 px-4 py-3 text-left active:bg-neutral-50">
               <div className="min-w-0 flex-1">
                 <p className="font-bold">{o.number} <span className="text-xs font-semibold text-neutral-500">{o.kind === 'food' ? 'Food' : 'Grocery'} · {time(o.at)}</span></p>
                 <p className="text-sm"><b>{o.account}</b>{o.phone && <span className="text-neutral-500"> · {phoneName(o.phone)}</span>}</p>
                 <p className="truncate text-xs text-neutral-500">{o.customer}{o.place ? ` · ${o.place}` : ''}</p>
+                {o.way_at && <p className="text-xs text-neutral-500">{o.kind === 'food' ? 'Picked up' : 'On the way'} {time(o.way_at)} → delivered {time(o.at)}</p>}
                 {o.takes > 1 && <p className="mt-0.5 text-xs font-semibold text-amber-700">Changed hands: {o.takers.join(' → ')}</p>}
                 {o.tapped_by && <p className="mt-0.5 text-xs text-neutral-500">Delivered was tapped by {o.tapped_by}</p>}
                 {o.person && o.person.toLowerCase() !== o.account.toLowerCase() && <p className="mt-0.5 text-xs text-neutral-500">In Hisaab: {o.person}</p>}
               </div>
               <span className="shrink-0 text-right text-sm font-semibold">{rupee(o.total)}<span className="block text-xs font-normal text-neutral-500">{o.payment === 'cash' ? 'cash' : 'UPI'}</span></span>
+              <ChevronDown size={16} className={`mt-1 shrink-0 text-neutral-400 transition-transform ${open === o.number ? 'rotate-180' : ''}`} />
             </button>
+            {open === o.number && <div className="px-3 pb-3"><Story number={o.number} onClose={() => setOpen('')} /></div>}
           </li>
         ))}
       </ul>

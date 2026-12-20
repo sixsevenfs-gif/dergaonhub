@@ -105,7 +105,7 @@ export default function BooksHome() {
           <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200">
             <table className="w-full text-sm">
               <thead className="bg-neutral-50 text-left text-xs text-neutral-500">
-                <tr><th className="px-3 py-2">Name</th><th className="px-3 py-2 text-right">Days</th><th className="px-3 py-2 text-right">Orders</th><th className="px-3 py-2 text-right">Last day</th></tr>
+                <tr><th className="px-3 py-2">Name</th><th className="px-3 py-2 text-right">Days</th><th className="px-3 py-2 text-right">Orders</th><th className="hidden px-3 py-2 text-right sm:table-cell">Last day</th><th className="px-3 py-2"><span className="sr-only">Details</span></th></tr>
               </thead>
               <tbody className="divide-y divide-neutral-100">
                 {riders.map((r) => (
@@ -113,7 +113,8 @@ export default function BooksHome() {
                     <td className="px-3 py-2 font-semibold">{r.person.name}{!r.person.active && <span className="ml-1 text-xs font-normal text-neutral-400">(off)</span>}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.days}</td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.orders}</td>
-                    <td className="px-3 py-2 text-right text-xs text-neutral-500">{r.lastDay ? dayText(r.lastDay) : '—'}</td>
+                    <td className="hidden px-3 py-2 text-right text-xs text-neutral-500 sm:table-cell">{r.lastDay ? dayText(r.lastDay) : '—'}</td>
+                    <td className="px-2 py-1 text-right"><Link to={`/admin/books/deliveries?${new URLSearchParams({ person: r.person.name, from: range.from, to: range.to })}`} className="inline-flex min-h-10 items-center rounded-full px-3 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-700/30">Details</Link></td>
                   </tr>
                 ))}
               </tbody>
