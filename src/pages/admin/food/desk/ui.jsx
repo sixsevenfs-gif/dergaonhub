@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, CloudOff, Loader2, X } from 'lucide-react'
 import { statusOf } from './meta.js'
 
@@ -183,6 +184,10 @@ export function SaveBadge({ state, onRetry }) {
 }
 
 // Bottom sheet for forms (item editor, paste menu).
+// Pop-ups go straight onto the screen: inside Admin's glass panel a "fixed" box sits in the panel instead, so on a
+// long menu the sheet opened far below, out of sight. They keep the Food Desk's styles (.fdesk).
+const OnScreen = ({ children }) => createPortal(<div className="fdesk">{children}</div>, document.body)
+
 export function Sheet({ open, onClose, title, children, footer }) {
   useEffect(() => {
     if (!open) return
@@ -194,6 +199,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
   }, [open])
   if (!open) return null
   return (
+    <OnScreen>
     <div className="fixed inset-0 z-50 flex items-end justify-center">
       <div className="fade-in absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="sheet-up relative flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-[28px] bg-fd-page" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
@@ -208,6 +214,7 @@ export function Sheet({ open, onClose, title, children, footer }) {
         {footer && <div className="border-t border-line bg-white px-4 py-3">{footer}</div>}
       </div>
     </div>
+    </OnScreen>
   )
 }
 
@@ -226,11 +233,13 @@ export function ToastHost({ children }) {
     <ToastCtx.Provider value={show}>
       {children}
       {toast && (
+        <OnScreen>
         <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 sm:bottom-6" style={{ marginBottom: 'env(safe-area-inset-bottom)' }}>
           <div key={toast.key} className={`toast-in max-w-md rounded-2xl px-4 py-3 text-[14px] font-medium text-white shadow-lg ${toast.kind === 'error' ? 'bg-rose-700' : 'bg-ink'}`}>
             {toast.text}
           </div>
         </div>
+        </OnScreen>
       )}
     </ToastCtx.Provider>
   )
@@ -249,6 +258,7 @@ export function Spinner({ label = 'Loading' }) {
 export function Viewer({ src, pdf, onClose }) {
   if (!src) return null
   return (
+    <OnScreen>
     <div className="fade-in fixed inset-0 z-[70] flex flex-col bg-black/90" onClick={onClose}>
       <div className="flex justify-end p-3" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)' }}>
         <button className="grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white" aria-label="Close">
@@ -263,5 +273,6 @@ export function Viewer({ src, pdf, onClose }) {
         )}
       </div>
     </div>
+    </OnScreen>
   )
 }

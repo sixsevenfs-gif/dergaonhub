@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useState } from 'react'
 import { AlertTriangle, Trash2 } from 'lucide-react'
 import { lbtnOutline, lfield } from '../../../components/ui.js'
@@ -31,7 +32,7 @@ export default function FoodDeleteDialog({ orders, onClose, onDone }) {
     }
   }
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" onClick={busy ? undefined : onClose}>
       <div className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         {!unlocked ? (
@@ -77,6 +78,7 @@ export default function FoodDeleteDialog({ orders, onClose, onDone }) {
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
