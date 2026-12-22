@@ -1,5 +1,5 @@
 // Admin → Delivery → Pay (update 138): salary for every N working days, money per order, what is due and when,
-// and the payments made. Owner only (the database checks it; riders can't read any of it).
+// and the payments made. Update 144: petrol per app km, each day's km and petrol, and today's orders one by one. Owner only (the database checks it; riders can't read any of it).
 // Demo mode (no database) keeps a small example in this tab.
 import { supabase as sb } from './supabase.js'
 import { addDays, dateStr } from './format.js'
@@ -14,16 +14,16 @@ async function rpc(name, args) {
 /** For buttons: a missing update must not look like "saved". */
 async function act(name, args) {
   const { error } = await sb.rpc(name, args)
-  if (error) throw new Error(missing(error) ? 'Run update 138 in Supabase first.' : error.message)
+  if (error) throw new Error(missing(error) ? 'Run update 144 in Supabase first.' : error.message)
 }
 
 /** { today, people: [...], payers: [{ id, name }] }. Null before update 138. */
 export const payBoard = () => (sb ? rpc('admin_pay_board', {}) : Promise.resolve(demoBoard()))
 
-export async function setPay(p, { salary, cycle, countFrom, perOrder, from }) {
+export async function setPay(p, { salary, cycle, countFrom, perOrder, petrol, from }) {
   const n = (v) => Number(v) || 0
-  if (!sb) return Object.assign(demo.find((x) => x.name === p.name), { salary: n(salary), cycle: n(cycle) || 30, per_order: n(perOrder), set: true })
-  return act('admin_pay_set', { p_person: p.person_id, p_rider: p.rider_id, p_salary: n(salary), p_cycle: n(cycle) || 30, p_count_from: countFrom || null, p_per_order: n(perOrder), p_from: from || null })
+  if (!sb) return Object.assign(demo.find((x) => x.name === p.name), { salary: n(salary), cycle: n(cycle) || 30, per_order: n(perOrder), petrol_per_km: n(petrol), set: true })
+  return act('admin_pay_set', { p_person: p.person_id, p_rider: p.rider_id, p_salary: n(salary), p_cycle: n(cycle) || 30, p_count_from: countFrom || null, p_per_order: n(perOrder), p_from: from || null, p_petrol: n(petrol) })
 }
 export async function markDay(p, day, worked) {
   if (!sb) { demo.find((x) => x.name === p.name).marks[day] = worked; return }
@@ -60,7 +60,7 @@ export function paceDay(p, today) {
 const T = dateStr()
 const worked = (n, orders) => Object.fromEntries(Array.from({ length: n }, (_, i) => [addDays(T, -i), orders + (i % 3)]))
 const demo = [
-  { name: 'Babu', salary: 5000, per_order: 10, cycle: 30, set: true, orders: worked(28, 5), marks: {}, payments: [{ id: 'a', kind: 'orders', amount: 1500, paid_on: addDays(T, -1), note: 'UPI', in_hisaab: true }], logins: ['six', 'Babu'] },
+  { name: 'Babu', salary: 0, per_order: 15, petrol_per_km: 4.5, cycle: 30, set: true, orders: worked(28, 5), marks: {}, payments: [{ id: 'a', kind: 'orders', amount: 1500, paid_on: addDays(T, -1), note: 'UPI', in_hisaab: true }], logins: ['six', 'Babu'] },
   { name: 'Sourav', salary: 5000, per_order: 10, cycle: 30, set: true, orders: worked(31, 2), marks: {}, payments: [], logins: ['Sourav'] },
   { name: 'XYZ', salary: 5000, per_order: 10, cycle: 30, set: true, orders: { [T]: 3 }, marks: {}, payments: [], logins: ['XYZ'] },
   { name: 'KLM', salary: 0, per_order: 0, cycle: 30, set: false, orders: {}, marks: {}, payments: [], logins: ['KLM'] },
@@ -80,8 +80,22 @@ function demoBoard() {
       salary_due: Math.max(0, salEarned - sum('salary')), salary_ahead: Math.max(0, sum('salary') - salEarned), salary_since: salEarned > sum('salary') ? log.find((x) => x.no === d.cycle)?.day : null,
       orders_due: Math.max(0, earned - sum('orders')), orders_ahead: Math.max(0, sum('orders') - earned), today_orders: todayRow?.orders ?? 0, today_money: todayRow?.money ?? 0,
       month_orders: log.filter((x) => x.day.slice(0, 7) === T.slice(0, 7)).reduce((s, x) => s + x.orders, 0), month_money: log.filter((x) => x.day.slice(0, 7) === T.slice(0, 7)).reduce((s, x) => s + x.money, 0),
-      all_orders: log.reduce((s, x) => s + x.orders, 0), log, payments: d.payments,
+      all_orders: log.reduce((s, x) => s + x.orders, 0), log, payments: d.payments, ...demoPetrol(d, log),
     }
   })
-  return { today: T, people, payers: [{ id: 'p1', name: 'Pinku' }] }
+  return { today: T, hour: new Date().getHours(), people, payers: [{ id: 'p1', name: 'Pinku' }] }
+}
+
+// About 4.6 km an order, like Babu in December.
+function demoPetrol(d, log) {
+  const rate = d.petrol_per_km || 0
+  const petrol_log = log.map((x) => { const km = Math.round(x.orders * 46) / 10; return { day: x.day, km, petrol: Math.round((km * rate) / 10) * 10, no_km: 0 } })
+  const t = petrol_log.find((x) => x.day === T)
+  const earned = petrol_log.reduce((s, x) => s + x.petrol, 0), paid = d.payments.filter((p) => p.kind === 'petrol').reduce((s, p) => s + p.amount, 0)
+  const places = ['Food delight', 'Delhi Darbar', 'Grocery', 'Sunmaina fastfood']
+  return {
+    petrol_per_km: rate, petrol_earned: earned, petrol_paid: paid, petrol_due: Math.max(0, earned - paid), petrol_ahead: Math.max(0, paid - earned),
+    today_km: t?.km ?? 0, today_petrol: t?.petrol ?? 0, month_km: 0, month_petrol: 0, petrol_log,
+    today_list: rate ? Array.from({ length: d.orders[T] ?? 0 }, (_, i) => ({ no: `JF-${1300 + i}`, kind: places[i % 4] === 'Grocery' ? 'grocery' : 'food', what: places[i % 4], address: 'Near Dergaon college', km: 4.6, at: `${T}T${String(10 + i).padStart(2, '0')}:30:00+05:30` })) : [],
+  }
 }
