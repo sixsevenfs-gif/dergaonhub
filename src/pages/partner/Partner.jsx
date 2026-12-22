@@ -4,6 +4,7 @@ import { BellRing, Check, ChevronDown, HandCoins, LogOut, RefreshCw, ShoppingBas
 import Wordmark from '../../components/Wordmark.jsx'
 import PartnerLogin from './PartnerLogin.jsx'
 import TeamOrderCard from './TeamOrderCard.jsx'
+import NewGroceryOrder from './NewGroceryOrder.jsx'
 import PartnerOrderCard from './PartnerOrderCard.jsx'
 import StockButton from './StockSheet.jsx'
 import SabziRatesButton from './SabziRates.jsx'
@@ -179,7 +180,9 @@ function PartnerRun({ session }) {
   const list = rider ? all.filter((o) => o.rider_id === session.userId || o.delivered_by === session.userId || isOpen(o)) : all
   const mine = list.filter((o) => !isOpen(o))
   // Update 108: a rider also sees the team's other confirmed orders (whose it is), and can take one over.
-  const team = rider ? all.filter((o) => o.status === 'confirmed' && o.rider_id && o.rider_id !== session.userId) : []
+  // Since 2026-12-22 the owner too: riders' orders sit in "Team's orders" (address, Map, time, Take over), not in the list.
+  const team = all.filter((o) => o.status === 'confirmed' && o.rider_id && o.rider_id !== session.userId)
+  const own = mine.filter((o) => !team.includes(o))
   const refresh = () => {
     reload()
     reloadMoney()
@@ -210,10 +213,10 @@ function PartnerRun({ session }) {
   // Grocery orders in the order of the work: new ones nobody took, to shop and pack, on the way, delivered.
   const groups = [
     ['open', 'New · nobody going yet', 'text-brand', list.filter(isOpen)],
-    ['new', 'Waiting to be confirmed', 'text-amber-700', mine.filter((o) => stageOf(o) === 'new')],
-    ['ready', 'To shop and pack', 'text-ink', mine.filter((o) => stageOf(o) === 'ready')],
-    ['moving', 'On the way', 'text-sky-700', mine.filter((o) => ['on_the_way', 'arriving'].includes(stageOf(o)))],
-    ['done', 'Delivered', 'text-emerald-700', mine.filter((o) => stageOf(o) === 'done')],
+    ['new', 'Waiting to be confirmed', 'text-amber-700', own.filter((o) => stageOf(o) === 'new')],
+    ['ready', 'To shop and pack', 'text-ink', own.filter((o) => stageOf(o) === 'ready')],
+    ['moving', 'On the way', 'text-sky-700', own.filter((o) => ['on_the_way', 'arriving'].includes(stageOf(o)))],
+    ['done', 'Delivered', 'text-emerald-700', own.filter((o) => stageOf(o) === 'done')],
   ].filter((g) => g[3].length)
   const groceryBadge = list.filter((o) => isOpen(o) || (o.status !== 'completed')).length
   const foodBadge = foodCount.fresh + foodCount.mine
@@ -326,7 +329,8 @@ function PartnerRun({ session }) {
                 <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted">Team's orders · {team.length}</h2>
                 {team.map((o) => (
                   <TeamOrderCard key={o.id} kind="grocery" id={o.id} number={o.order_number}
-                    stage={TEAM_STAGE[stageOf(o)] ?? ''} title={o.customer_name} subtitle={`${o.address ?? ''}${o.area ? `, ${o.area}` : ''}`}
+                    stage={TEAM_STAGE[stageOf(o)] ?? ''} title={o.customer_name}
+                    address={[o.address, o.area].filter(Boolean).join(', ')} lat={o.lat} lng={o.lng} placedAt={o.created_at}
                     items={(o.items ?? []).map((i) => `${i.name_snapshot} ×${i.quantity}`).join(', ')}
                     total={o.total} payment={o.payment_method === 'cash' ? 'cash' : 'UPI'} riderName={o.rider_name}
                     onTaken={() => { reload(); reloadMoney(); setPulse((n) => n + 1) }} />
@@ -338,7 +342,10 @@ function PartnerRun({ session }) {
                 <h2 className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${cls}`}>
                   {k === 'open' && <BellRing size={15} />}{title} · {rows.length}
                 </h2>
-                {rows.map((o) => (
+                {/* A rider sees a new order nobody took as one "Take this order" card, like food (since 2026-12-22). */}
+                {rows.map((o) => (rider && k === 'open' ? (
+                  <NewGroceryOrder key={o.id} order={o} onTaken={() => { setPulse((n) => n + 1); return Promise.all([reload(), reloadMoney()]) }} />
+                ) : (
                   <div key={o.id} className="space-y-3">
                     <PartnerOrderCard
                       order={o} store={store ?? {}} isAdmin={session.role === 'admin'} userId={session.userId} auto={!!store?.whatsapp_auto}
@@ -347,10 +354,10 @@ function PartnerRun({ session }) {
                     />
                     {rider && o.rider_id === session.userId && o.status === 'confirmed' && !o.dispatch && <GiveBackOrder order={o} onDone={refresh} />}
                   </div>
-                ))}
+                )))}
               </div>
             ))}
-            {orders && !groups.length && (
+            {orders && !groups.length && !team.length && (
               <p className={`${card} p-8 text-center text-muted`}>
                 {rider ? 'No grocery orders yet. A new order rings and shows up here.' : 'No orders for this day yet.'}
               </p>

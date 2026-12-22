@@ -145,7 +145,8 @@ export default function FoodRides({ store = {}, pulse = 0, onCounts, standalone 
           {team.map((o) => (
             <TeamOrderCard key={o.id} kind="food" id={o.id} number={o.no} title={o.restaurant}
               stage={o.status === 'picked' ? 'Picked up' : o.status === 'confirmed' ? 'Restaurant has it' : 'Calling'}
-              subtitle={`To ${o.name}, ${o.area}`} items={o.items.map((i) => `${dishText(i)} ×${i.qty}`).join(', ')}
+              subtitle={`To ${o.name}`} items={o.items.map((i) => `${dishText(i)} ×${i.qty}`).join(', ')}
+              address={[o.address, o.area].filter(Boolean).join(', ')} lat={o.lat} lng={o.lng} placedAt={o.created_at}
               total={o.total} payment={o.payment === 'upi' ? 'UPI' : 'cash'} riderName={o.rider_name} onTaken={reload} />
           ))}
         </div>
