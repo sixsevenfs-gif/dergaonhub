@@ -66,9 +66,10 @@ export async function pushAudience(audience, phones = []) {
   return data
 }
 
+/** Waiting and past notifications (lib/pushHistory.js puts them in order). 300 is months of them. Null before update 065. */
 export async function pushCampaigns() {
   if (!sb) return demo.campaigns.slice().reverse()
-  const { data, error } = await sb.from('push_campaigns').select('*').order('created_at', { ascending: false }).limit(100)
+  const { data, error } = await sb.from('push_campaigns').select('*').order('created_at', { ascending: false }).limit(300)
   if (error) {
     if (missing(error)) return null
     throw new Error(error.message)

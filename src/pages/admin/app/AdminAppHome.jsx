@@ -3,7 +3,8 @@ import { ArrowRight, Bell, CheckCircle2, Image, LogIn, RefreshCw, Smartphone, Sp
 import { lcard } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
-import { AUDIENCES, appControl, appOverview, bannersOn, compareVersions, listBanners, newestSeen, updateFor } from '../../../lib/appAdmin.js'
+import { AUDIENCES, appControl, appOverview, bannersOn, compareVersions, listBanners, newestSeen, pushCampaigns, updateFor } from '../../../lib/appAdmin.js'
+import { pastPushes, pushTotals, wentAt } from '../../../lib/pushHistory.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import AppHeader from './AppHeader.jsx'
 import { AppHomePreview, PhoneFrame } from './AppPreview.jsx'
@@ -17,17 +18,22 @@ export default function AdminAppHome() {
   const { data: ov, refresh: refreshOverview } = useData(appOverview)
   const { data: control, refresh: refreshControl } = useData(appControl)
   const { data: banners, refresh: refreshBanners } = useData(listBanners)
+  const { data: pushes, refresh: refreshPushes } = useData(pushCampaigns)
   // Live: phones and versions as people open the apps; every 30 s.
   useAutoRefresh(() => {
     refreshOverview()
     refreshControl()
     refreshBanners()
+    refreshPushes()
   }, 30_000)
   if (ov === null || control === null || banners === null) return <NeedsUpdate n="066" what="the App Control Center" />
 
   const d = ov?.devices ?? { total: 0, android: 0, ios: 0, logged_in: 0, new_7d: 0 }
   const grocery = bannersOn(banners, 'grocery')
   const food = bannersOn(banners, 'food')
+  // By the time they went out; the ones still waiting are not "sent".
+  const last = pastPushes(pushes).find((c) => c.status === 'sent')
+  const month = pushTotals(pushes)
   const maxPhones = Math.max(1, ...(ov?.versions ?? []).map((v) => v.phones))
   // Phones below the newest version seen on that app are the ones an update reaches.
   const newest = newestSeen(ov?.versions)
@@ -41,7 +47,7 @@ export default function AdminAppHome() {
         <Metric Icon={Smartphone} tone="bg-violet-100 text-violet-700" label="Phones with the app" value={d.total} note={`Android ${d.android} · iPhone ${d.ios}`} />
         <Metric Icon={LogIn} tone="bg-emerald-100 text-emerald-700" label="Logged in" value={d.logged_in} note={d.total ? `${Math.round((d.logged_in / d.total) * 100)}% of phones` : '—'} />
         <Metric Icon={Users} tone="bg-sky-100 text-sky-700" label="New this week" value={d.new_7d} note="phones that got the app" />
-        <Metric Icon={Bell} tone="bg-amber-100 text-amber-700" label="Notifications, 30 days" value={ov?.campaigns?.sent_30d ?? 0} note={`${ov?.campaigns?.count_30d ?? 0} sent${ov?.campaigns?.failed_30d ? ` · ${ov.campaigns.failed_30d} failed` : ''}`} />
+        <Metric Icon={Bell} tone="bg-amber-100 text-amber-700" label="Notifications, 30 days" value={month.sent} note={`${month.count} sent${month.failed ? ` · ${month.failed} not reached` : ''}`} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -101,11 +107,11 @@ export default function AdminAppHome() {
               <h3 className="flex items-center gap-2 font-bold"><Bell size={17} className="text-violet-600" /> Last notification</h3>
               <Link to="/admin/app/notifications" className="flex items-center gap-1 text-sm font-semibold text-violet-700">Send one <ArrowRight size={14} /></Link>
             </div>
-            {ov?.last_campaign ? (
+            {last ? (
               <div className="mt-2 rounded-2xl bg-neutral-50 p-3 text-sm">
-                <p className="font-bold">{ov.last_campaign.title}</p>
-                <p className="text-neutral-600">{ov.last_campaign.body}</p>
-                <p className="mt-1 text-xs text-neutral-500">{when(ov.last_campaign.created_at)} · {AUDIENCE_LABEL[ov.last_campaign.audience] ?? ov.last_campaign.audience} · reached {ov.last_campaign.sent ?? 0}</p>
+                <p className="font-bold">{last.title}</p>
+                <p className="text-neutral-600">{last.body}</p>
+                <p className="mt-1 text-xs text-neutral-500">{when(wentAt(last))} · {AUDIENCE_LABEL[last.audience] ?? last.audience} · sent to {last.sent} of {last.sent + last.failed}</p>
               </div>
             ) : (
               <p className="mt-2 text-sm text-neutral-500">Nothing sent yet. Order updates (confirmed, on the way, delivered) go out by themselves.</p>

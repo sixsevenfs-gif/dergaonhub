@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlarmClock, Bell, ImagePlus, Send, Smartphone, X } from 'lucide-react'
+import { AlarmClock, ImagePlus, Send, Smartphone, X } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
 import { AUDIENCES, MAX_SCHEDULED, NAME, hasName, withName, pushAudience, pushCampaigns, pushTimer, schedulePush, sendPush, shrunkNote, uploadAppMedia } from '../../../lib/appAdmin.js'
+import PushHistory from './PushHistory.jsx'
 import ScheduledPushes from './ScheduledPushes.jsx'
 import { QUICK_TIMES, nextAt, whenText } from '../../../lib/schedule.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
@@ -214,24 +215,7 @@ export default function AdminNotifications() {
 
       <ScheduledPushes list={waiting} timer={timer} labels={AUDIENCE_LABEL} onChanged={reload} />
 
-      <div className={`${lcard} p-4`}>
-        <h3 className="flex items-center gap-2 font-bold"><Bell size={16} /> Sent before</h3>
-        {(history ?? []).filter((c) => c.status !== 'scheduled').length === 0 ? (
-          <p className="mt-2 text-sm text-neutral-500">Nothing sent yet.</p>
-        ) : (
-          <div className="mt-2 divide-y divide-neutral-100">
-            {history.filter((c) => c.status !== 'scheduled').map((c) => (
-              <div key={c.id} className="py-2 text-sm">
-                <div className="flex justify-between gap-2"><b className="truncate">{c.title}</b><span className="shrink-0 text-xs text-neutral-500">{c.send_at ? '⏰ ' : ''}{new Date(c.send_at || c.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
-                <p className="line-clamp-2 text-neutral-600">{c.body}</p>
-                <p className="text-xs text-neutral-500">
-                  {AUDIENCE_LABEL[c.audience] ?? c.audience} · {c.status === 'sent' ? `sent to ${c.sent}${c.failed ? `, ${c.failed} failed` : ''}` : c.status}{c.error ? ` · ${c.error}` : ''}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <PushHistory list={history} labels={AUDIENCE_LABEL} />
       </div>
       <aside className="lg:sticky lg:top-36 lg:self-start">
         <PhoneFrame label="On the lock screen"><LockScreenPreview title={withName(title)} body={withName(body)} image={image} /></PhoneFrame>
