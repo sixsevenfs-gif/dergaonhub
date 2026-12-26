@@ -11,9 +11,11 @@ const check = ({ data, error }) => {
 
 /* ---------- who, and which screen ---------- */
 
-let manager = false
-/** Set by the Admin once it knows who is logged in. */
-export const setManagerLogin = (on) => { manager = !!on }
+let manager = false, firstDay = ''
+/** Set by the Admin once it knows who is logged in. `from`: the manager's first day (update 154). */
+export const setManagerLogin = (on, from) => { manager = !!on; firstDay = (manager && from) || '' }
+/** The first day a manager may look at: '2026-12-26'. '' for everyone else. The database keeps older days to itself. */
+export const seesFrom = () => firstDay
 export const isManagerLogin = () => manager
 
 const KEY = 'jz_manage_view'

@@ -1201,7 +1201,7 @@ const demoActive = () => demoAs() === 'owner' || !!demoTeam().find((t) => t.user
 
 export async function adminSession() {
   const as = demoAs()
-  if (as === 'manager') return { email: 'demo', isAdmin: true, role: 'owner', manager: true }
+  if (as === 'manager') return { email: 'demo', isAdmin: true, role: 'owner', manager: true, from: '2026-12-26' }
   const role = as === 'executive' ? (demoActive() ? 'executive' : '') : as === 'viewer' ? 'viewer' : as === 'out' || as.startsWith('rider') ? '' : 'owner'
   return { email: 'demo', isAdmin: role === 'owner', role }
 }

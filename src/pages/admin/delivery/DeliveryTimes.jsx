@@ -4,6 +4,7 @@ import { lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { useAutoRefresh } from '../../../lib/useAutoRefresh.js'
 import { dateStr } from '../../../lib/format.js'
+import { seesFrom } from '../../../lib/manager.js'
 import { deliveryTimes } from '../../../lib/riderDesk.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 
@@ -37,7 +38,7 @@ export default function DeliveryTimes() {
           <h1 className="flex items-center gap-2 text-2xl font-black"><Clock /> Delivery times</h1>
           <p className="text-sm text-neutral-500">{all.length} delivered · {lateCount} late · {all.length - lateCount} on time</p>
         </div>
-        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={`${lfield} h-10 w-44`} />
+        <input type="date" min={seesFrom() || undefined} value={day} onChange={(e) => setDay(e.target.value)} className={`${lfield} h-10 w-44`} />
       </div>
       {data === undefined && <p className="text-sm text-neutral-500">Loading…</p>}
 

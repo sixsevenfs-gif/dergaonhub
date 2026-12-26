@@ -4,6 +4,7 @@ import { Bike, ChevronDown, Link2, Search, Smartphone, X } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { addDays, dateStr, rupee } from '../../../lib/format.js'
+import { seesFrom } from '../../../lib/manager.js'
 import { bookPeople, dayText } from '../../../lib/books.js'
 import { accountLinks, compareDays, deliveryLog, linkAccount, orderStory, phoneName, stepText } from '../../../lib/deliveryLog.js'
 import { isFullAdmin } from '../../../lib/adminMode.js'
@@ -23,7 +24,7 @@ function presets() {
     ['month', 'This month', monthStart(t), t],
     ['last', 'Last month', monthStart(before), before],
     ['all', 'All time', START > addDays(t, -400) ? START : addDays(t, -400), t],
-  ]
+  ].filter(([, , , to]) => to >= seesFrom())
 }
 const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
@@ -90,7 +91,7 @@ export default function DeliveryLog() {
         ))}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs text-neutral-500">From<input type="date" className={lfield} value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, key: '', from: e.target.value })} /></label>
+        <label className="text-xs text-neutral-500">From<input type="date" className={lfield} min={seesFrom() || undefined} value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, key: '', from: e.target.value })} /></label>
         <label className="text-xs text-neutral-500">To<input type="date" className={lfield} value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, key: '', to: e.target.value })} /></label>
       </div>
 

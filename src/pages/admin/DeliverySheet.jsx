@@ -8,6 +8,7 @@ import { deliverySheet, ordersCheck, reopenOrder } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { dateStr, dayLabel, fmtClock, isExpress, rupee } from '../../lib/format.js'
+import { seesFrom } from '../../lib/manager.js'
 import { mapsLink } from '../../lib/delivery.js'
 import { useRole } from '../../lib/role.js'
 
@@ -33,7 +34,7 @@ export default function DeliverySheet() {
           </p>
         </div>
         <div className="flex gap-2 print:hidden">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${lfieldBase} w-40`} />
+          <input type="date" min={seesFrom() || undefined} value={date} onChange={(e) => setDate(e.target.value)} className={`${lfieldBase} w-40`} />
           <button type="button" onClick={() => window.print()} className={lbtnOutline}><Printer size={17} /> Print</button>
         </div>
       </div>

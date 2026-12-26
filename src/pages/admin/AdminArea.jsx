@@ -136,7 +136,7 @@ export default function AdminArea() {
   // A Viewer's changes go to the owner for approval (update 094).
   setViewerMode(session.role === 'viewer')
   // Update 149: a manager may do what the owner may, in the phone panel. The owner gets that panel from /manage.
-  setManagerLogin(session.manager)
+  setManagerLogin(session.manager, session.from)
   const phone = session.role === 'owner' && (session.manager || phoneView())
   return (
     <>

@@ -61,12 +61,14 @@ export async function adminSession() {
   const [owner, mgr] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_manager').then((r) => r.data === true)])
   const manager = mgr && !owner
   const isAdmin = !!owner || manager
+  // Update 154: the manager's first day; nothing older reaches this login (null before that update).
+  const from = manager ? (await sb.rpc('manager_from')).data : null
   if (user.is_anonymous && !isAdmin) return { email: '', isAdmin: false, role: '' }
   // Before update 032 is_executive() doesn't exist: nobody is an executive yet.
   const isExecutive = !isAdmin && !!(await sb.rpc('is_executive')).data
   // Update 094: a Viewer sees the dashboard and changes nothing (before 094 is_viewer() doesn't exist: nobody is).
   const isViewer = !isAdmin && !isExecutive && (await sb.rpc('is_viewer')).data === true
-  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : isViewer ? 'viewer' : '', manager }
+  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : isViewer ? 'viewer' : '', manager, from }
 }
 
 /* ---------- owner login by phone OTP (update 095) ---------- */

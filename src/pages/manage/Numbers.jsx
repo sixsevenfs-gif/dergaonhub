@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, ShoppingBasket, UtensilsCrossed } from 'lucide-react'
 import { deskNumbers } from '../../lib/managerBook.js'
-import { inPanel } from '../../lib/manager.js'
+import { inPanel, seesFrom } from '../../lib/manager.js'
 import { useData } from '../../lib/useData.js'
 import { useAutoRefresh } from '../../lib/useAutoRefresh.js'
 import { addDays, dateStr, rupee } from '../../lib/format.js'
@@ -13,9 +13,9 @@ export function DayPicker({ value, onChange, day, setDay, options = DAYS }) {
   return (
     <div className="space-y-2">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]" role="tablist" aria-label="Which days">
-        {options.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)} className={`min-h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold ${value === k ? 'bg-[#14201a] text-[#fff]' : 'border border-black/10 bg-[#fff] text-neutral-700'}`}>{label}</button>)}
+        {options.filter(([k]) => daysOf(k, day)[1] >= seesFrom()).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)} className={`min-h-11 shrink-0 rounded-full px-4 text-[14px] font-semibold ${value === k ? 'bg-[#14201a] text-[#fff]' : 'border border-black/10 bg-[#fff] text-neutral-700'}`}>{label}</button>)}
       </div>
-      {value === 'day' && <input type="date" aria-label="Day" max={dateStr()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="h-13 w-full rounded-2xl border border-black/15 bg-[#fff] px-4 text-[17px]" />}
+      {value === 'day' && <input type="date" aria-label="Day" min={seesFrom() || undefined} max={dateStr()} value={day} onChange={(e) => e.target.value >= (seesFrom() || '2000') && setDay(e.target.value)} className="h-13 w-full rounded-2xl border border-black/15 bg-[#fff] px-4 text-[17px]" />}
     </div>
   )
 }

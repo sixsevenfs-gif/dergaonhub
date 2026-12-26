@@ -4,6 +4,7 @@ import { lbtnDark, lcard, lfield, lfieldBase } from '../../components/ui.js'
 import { confirmRiderReturn, dailySummary, deleteRiderReturn, setDailyExpense } from '../../lib/store.js'
 import { useData } from '../../lib/useData.js'
 import { dateStr, dayLabel, fmtClock, rupee } from '../../lib/format.js'
+import { seesFrom } from '../../lib/manager.js'
 import { useRole } from '../../lib/role.js'
 import PayRider from '../../components/PayRider.jsx'
 
@@ -113,7 +114,7 @@ export default function DailySummary() {
           <h1 className="text-2xl font-black">Daily summary · {dayLabel(date)}</h1>
           <p className="text-sm text-neutral-600">Only delivered orders are counted.</p>
         </div>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${lfieldBase} w-40`} />
+        <input type="date" min={seesFrom() || undefined} value={date} onChange={(e) => setDate(e.target.value)} className={`${lfieldBase} w-40`} />
       </div>
 
       <section className={`${lcard} divide-y divide-neutral-100 px-4 py-2`}>

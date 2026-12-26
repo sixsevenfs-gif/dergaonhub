@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../../components/ui.js'
 import { useData } from '../../../lib/useData.js'
 import { addDays, dateStr, dayLabel, fmtClock, rupee } from '../../../lib/format.js'
+import { seesFrom } from '../../../lib/manager.js'
 import { bookDeliveries, bookEntries, bookPeople, booksOrders, dayShort, deleteEntry, saveEntry } from '../../../lib/books.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import { DeleteButton, Empty, Field, Msg } from './BooksBits.jsx'
@@ -84,8 +85,8 @@ export default function BooksDay() {
       </div>
 
       <div className={`${lcard} flex items-center gap-2 p-2`}>
-        <button type="button" aria-label="Day before" onClick={() => go(addDays(day, -1))} className={`${lbtnOutline} min-h-10 w-10 px-0`}><ChevronLeft size={18} /></button>
-        <input type="date" className={`${lfield} flex-1 text-center font-semibold`} value={day} max={dateStr()} onChange={(e) => e.target.value && go(e.target.value)} />
+        <button type="button" aria-label="Day before" disabled={day <= seesFrom()} onClick={() => go(addDays(day, -1))} className={`${lbtnOutline} min-h-10 w-10 px-0`}><ChevronLeft size={18} /></button>
+        <input type="date" className={`${lfield} flex-1 text-center font-semibold`} value={day} min={seesFrom() || undefined} max={dateStr()} onChange={(e) => e.target.value && go(e.target.value)} />
         <button type="button" aria-label="Next day" disabled={day >= dateStr()} onClick={() => go(addDays(day, 1))} className={`${lbtnOutline} min-h-10 w-10 px-0`}><ChevronRight size={18} /></button>
       </div>
       <p className="-mt-2 text-center text-xs text-neutral-500">{dayLabel(day)} · {dayShort(day)}</p>
