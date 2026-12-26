@@ -35,8 +35,9 @@ const GROUPS = [
   ]],
   ['Money', [
     ['/admin/food/payouts', 'Pay restaurants', 'What each restaurant is owed'],
-    ['/admin/hisaab', 'Hisaab', 'Write profit and expenses, company balance'],
-    ['/admin/notes', 'Notes', 'Anything important to remember'],
+    ['/admin/books', 'Hisaab', 'Profit, expenses, company balance, delivery boys'],
+    ['/admin/books/day', 'Day book', 'Tick the orders of a day, write what they earned'],
+    ['/admin/books/notes', 'Notes', 'Who took or gave money, anything to remember'],
     ...(BOOKS_ON ? [['/admin/books/bills', 'Bills to pay', 'Supabase, SMS, WhatsApp, with their dates']] : []),
   ]],
   ['Settings', [

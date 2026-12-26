@@ -1,7 +1,9 @@
 // Hisaab (update 090), the owner's money book, all written by hand: profit per order or for several orders,
 // expenses (what, why, which kind, who paid), money people put into the company, the company balance, and which
 // delivery boy took which order. Owner only (the database checks it too). Demo mode keeps it in this tab.
+// The manager has the same pages with a book of their own (update 152): tables mbook_* instead of book_*.
 import { supabase as sb } from './supabase.js'
+import { managerBook } from './manager.js'
 import { addDays, dateStr } from './format.js'
 
 const check = ({ data, error }) => {
@@ -30,7 +32,7 @@ export const KIND_LABEL = {
 /* ---------- demo (no database) ---------- */
 
 const today = dateStr()
-const demo = {
+const ownerDemo = {
   people: [
     { id: 'p1', name: 'Pinku', role: 'partner', phone: '', note: '', active: true, created_at: '2026-11-01T10:00:00Z' },
     { id: 'p2', name: 'Babu', role: 'delivery', phone: '9876500001', note: '', active: true, created_at: '2026-11-01T10:00:00Z' },
@@ -53,6 +55,26 @@ const demo = {
     { kind: 'grocery', id: 'g3', number: 'DG-1100', name: 'Asha', total: 410, status: 'completed', created_at: `${addDays(today, -1)}T06:00:00Z`, day: addDays(today, -1) },
   ],
 }
+const managerDemo = {
+  people: [
+    { id: 'm1', name: 'Rahul', role: 'partner', phone: '9876501234', note: '', active: true, created_at: '2026-12-20T10:00:00Z', manager: true },
+    { id: 'p2', name: 'Babu', role: 'delivery', phone: '9876500001', note: '', active: true, created_at: '2026-11-01T10:00:00Z', shared: true },
+    { id: 'p3', name: 'Sourav', role: 'delivery', phone: '9876500002', note: '', active: true, created_at: '2026-11-20T10:00:00Z', shared: true },
+  ],
+  entries: [
+    { id: 'x1', kind: 'balance_set', entry_date: addDays(today, -6), amount: 0, title: 'Balance written', note: '', category: '', person_id: null, from_company: false, orders: [], created_at: '2026-12-20T04:00:00Z' },
+    { id: 'x2', kind: 'money_in', entry_date: addDays(today, -2), amount: 1000, title: 'Money put in', note: '', category: '', person_id: 'm1', from_company: false, orders: [], created_at: '2026-12-24T04:00:00Z' },
+    { id: 'x3', kind: 'profit', entry_date: addDays(today, -1), amount: 160, title: 'Profit', note: '', category: TO_BALANCE, person_id: null, from_company: false, orders: [], created_at: '2026-12-25T15:00:00Z' },
+    { id: 'x4', kind: 'expense', entry_date: today, amount: 180, title: 'Delivery bags', note: '', category: 'Bags / Packing', person_id: null, from_company: true, orders: [], created_at: '2026-12-26T05:00:00Z' },
+    { id: 'x5', kind: 'expense', entry_date: today, amount: 120, title: 'Petrol', note: '', category: 'Petrol / Delivery', person_id: 'm1', from_company: false, orders: [], created_at: '2026-12-26T06:00:00Z' },
+  ],
+  deliveries: [['f1', 'food', 'JF-1021', 0, 'p2'], ['g1', 'grocery', 'DG-1101', 0, 'p3'], ['g3', 'grocery', 'DG-1100', 1, 'p2']]
+    .map(([order_id, order_kind, order_number, back, person_id]) => ({ order_id, order_kind, order_number, day: addDays(today, -back), person_id, by_hand: false })),
+  notes: [{ id: 'n1', note_date: today, body: 'Suki da cafe: closed every Tuesday from January.', person_id: null, amount: null, direction: 'note', settled: false, created_at: '2026-12-26T04:30:00Z', updated_at: '2026-12-26T04:30:00Z' }],
+}
+const book = () => (managerBook() ? managerDemo : ownerDemo)
+/** The table in the database: book_entries, or mbook_entries in the manager's book. */
+const table = (name) => `${managerBook() ? 'mbook' : 'book'}_${name}`
 let seq = 100
 const newId = () => `d${++seq}`
 
@@ -60,8 +82,9 @@ const newId = () => `d${++seq}`
 
 /** Everyone in the book. Null before update 090. */
 export async function bookPeople() {
-  if (!sb) return demo.people.map((p) => ({ ...p }))
-  const { data, error } = await sb.from('book_people').select('*').order('created_at')
+  if (!sb) return book().people.map((p) => ({ ...p }))
+  // In the manager's book the delivery boys come from the owner's list (`shared`: to read only).
+  const { data, error } = managerBook() ? await sb.rpc('mbook_people_list') : await sb.from('book_people').select('*').order('created_at')
   if (error) {
     if (missing(error)) return null
     throw new Error(error.message)
@@ -71,10 +94,10 @@ export async function bookPeople() {
 
 /** Every line of the book, oldest first (a few thousand at most, read in pages of 1000). */
 export async function bookEntries() {
-  if (!sb) return demo.entries.map((e) => ({ ...e }))
+  if (!sb) return book().entries.map((e) => ({ ...e }))
   const all = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('book_entries').select('*').order('entry_date').order('created_at').range(from, from + 999)
+    const { data, error } = await sb.from(table('entries')).select('*').order('entry_date').order('created_at').range(from, from + 999)
     if (error) {
       if (missing(error)) return null
       throw new Error(error.message)
@@ -86,7 +109,15 @@ export async function bookEntries() {
 
 /** Who delivered which order, for these days (from–to, India dates). */
 export async function bookDeliveries(from, to = from) {
-  if (!sb) return demo.deliveries.filter((d) => d.day >= from && d.day <= to).map((d) => ({ ...d }))
+  if (!sb) return book().deliveries.filter((d) => d.day >= from && d.day <= to).map((d) => ({ ...d }))
+  if (managerBook()) {
+    const { data, error } = await sb.rpc('mbook_deliveries', { p_from: from, p_to: to })
+    if (error) {
+      if (missing(error)) return null
+      throw new Error(error.message)
+    }
+    return data
+  }
   const all = []
   for (let i = 0; ; i += 1000) {
     const { data, error } = await sb.from('book_deliveries').select('*').gte('day', from).lte('day', to).order('day').range(i, i + 999)
@@ -101,7 +132,7 @@ export async function bookDeliveries(from, to = from) {
 
 /** The grocery and food orders of these days (not cancelled), oldest first. */
 export async function booksOrders(from, to = from) {
-  if (!sb) return demo.orders.filter((o) => o.day >= from && o.day <= to)
+  if (!sb) return ownerDemo.orders.filter((o) => o.day >= from && o.day <= to)
   const { data, error } = await sb.rpc('books_orders', { p_from: from, p_to: to })
   if (error) {
     if (missing(error)) return null
@@ -122,22 +153,22 @@ export async function savePerson(p) {
   }
   if (!row.name) throw new Error('Write the name.')
   if (!sb) {
-    if (p.id) Object.assign(demo.people.find((x) => x.id === p.id), row)
-    else demo.people.push({ ...row, id: newId(), created_at: new Date().toISOString() })
+    if (p.id) Object.assign(book().people.find((x) => x.id === p.id), row)
+    else book().people.push({ ...row, id: newId(), created_at: new Date().toISOString() })
     return
   }
-  if (p.id) check(await sb.from('book_people').update(row).eq('id', p.id))
-  else check(await sb.from('book_people').insert(row))
+  if (p.id) check(await sb.from(table('people')).update(row).eq('id', p.id))
+  else check(await sb.from(table('people')).insert(row))
 }
 
 export async function deletePerson(id) {
   if (!sb) {
-    if (demo.entries.some((e) => e.person_id === id)) throw new Error('This person has lines in the book. Switch them off instead.')
-    demo.people = demo.people.filter((p) => p.id !== id)
-    demo.deliveries = demo.deliveries.filter((d) => d.person_id !== id)
+    if (book().entries.some((e) => e.person_id === id)) throw new Error('This person has lines in the book. Switch them off instead.')
+    book().people = book().people.filter((p) => p.id !== id)
+    book().deliveries = book().deliveries.filter((d) => d.person_id !== id)
     return
   }
-  const { error } = await sb.from('book_people').delete().eq('id', id)
+  const { error } = await sb.from(table('people')).delete().eq('id', id)
   if (error) throw new Error(/foreign key/i.test(error.message) ? 'This person has lines in the book. Switch them off instead.' : error.message)
 }
 
@@ -166,21 +197,21 @@ export async function saveEntry(e) {
   if (row.kind === 'money_in' && !row.person_id) throw new Error('Pick who put the money in.')
   if (!['expense', 'money_in'].includes(row.kind)) row.person_id = row.kind === 'balance_out' ? row.person_id : null
   if (!sb) {
-    if (e.id) Object.assign(demo.entries.find((x) => x.id === e.id), row)
-    else demo.entries.push({ ...row, id: newId(), created_at: new Date().toISOString() })
-    demo.entries.sort((a, b) => (a.entry_date === b.entry_date ? a.created_at.localeCompare(b.created_at) : a.entry_date.localeCompare(b.entry_date)))
+    if (e.id) Object.assign(book().entries.find((x) => x.id === e.id), row)
+    else book().entries.push({ ...row, id: newId(), created_at: new Date().toISOString() })
+    book().entries.sort((a, b) => (a.entry_date === b.entry_date ? a.created_at.localeCompare(b.created_at) : a.entry_date.localeCompare(b.entry_date)))
     return
   }
-  if (e.id) check(await sb.from('book_entries').update(row).eq('id', e.id))
-  else check(await sb.from('book_entries').insert(row))
+  if (e.id) check(await sb.from(table('entries')).update(row).eq('id', e.id))
+  else check(await sb.from(table('entries')).insert(row))
 }
 
 export async function deleteEntry(id) {
   if (!sb) {
-    demo.entries = demo.entries.filter((e) => e.id !== id)
+    book().entries = book().entries.filter((e) => e.id !== id)
     return
   }
-  check(await sb.from('book_entries').delete().eq('id', id))
+  check(await sb.from(table('entries')).delete().eq('id', id))
 }
 
 /* ---------- notes (update 097) ---------- */
@@ -189,10 +220,10 @@ export const DIRECTIONS = [['took', 'Took'], ['gave', 'Gave'], ['note', 'Just a 
 
 /** Every note, newest first. Null before update 097. */
 export async function bookNotes() {
-  if (!sb) return [...demo.notes].sort((a, b) => b.note_date.localeCompare(a.note_date) || b.created_at.localeCompare(a.created_at)).map((n) => ({ ...n }))
+  if (!sb) return [...book().notes].sort((a, b) => b.note_date.localeCompare(a.note_date) || b.created_at.localeCompare(a.created_at)).map((n) => ({ ...n }))
   const all = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('book_notes').select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).range(from, from + 999)
+    const { data, error } = await sb.from(table('notes')).select('*').order('note_date', { ascending: false }).order('created_at', { ascending: false }).range(from, from + 999)
     if (error) {
       if (missing(error)) return null
       throw new Error(error.message)
@@ -217,28 +248,28 @@ export async function saveNote(n) {
   if (!row.body) throw new Error('Write the note.')
   if (direction !== 'note' && !(amount > 0)) throw new Error('Write the amount, or pick "Just a note".')
   if (!sb) {
-    if (n.id) Object.assign(demo.notes.find((x) => x.id === n.id), row)
-    else demo.notes.push({ ...row, id: newId(), created_at: row.updated_at })
+    if (n.id) Object.assign(book().notes.find((x) => x.id === n.id), row)
+    else book().notes.push({ ...row, id: newId(), created_at: row.updated_at })
     return
   }
-  if (n.id) check(await sb.from('book_notes').update(row).eq('id', n.id))
-  else check(await sb.from('book_notes').insert(row))
+  if (n.id) check(await sb.from(table('notes')).update(row).eq('id', n.id))
+  else check(await sb.from(table('notes')).insert(row))
 }
 
 export async function setNoteSettled(id, settled) {
   if (!sb) {
-    Object.assign(demo.notes.find((x) => x.id === id), { settled })
+    Object.assign(book().notes.find((x) => x.id === id), { settled })
     return
   }
-  check(await sb.from('book_notes').update({ settled, updated_at: new Date().toISOString() }).eq('id', id))
+  check(await sb.from(table('notes')).update({ settled, updated_at: new Date().toISOString() }).eq('id', id))
 }
 
 export async function deleteNote(id) {
   if (!sb) {
-    demo.notes = demo.notes.filter((n) => n.id !== id)
+    book().notes = book().notes.filter((n) => n.id !== id)
     return
   }
-  check(await sb.from('book_notes').delete().eq('id', id))
+  check(await sb.from(table('notes')).delete().eq('id', id))
 }
 
 /** Per person: what they took and gave in notes not yet settled. */

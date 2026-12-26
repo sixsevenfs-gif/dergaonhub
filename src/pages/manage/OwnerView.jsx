@@ -1,36 +1,57 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, ChevronRight, MonitorSmartphone, Phone, UserCog } from 'lucide-react'
 import { WhatsAppIcon } from '../../components/icons.jsx'
 import { useData } from '../../lib/useData.js'
 import { useAutoRefresh } from '../../lib/useAutoRefresh.js'
 import { describeActivity, groupActivity } from '../../lib/activity.js'
-import { managerActivity, managerHisaab, managerReport, setManagerStart } from '../../lib/managerBook.js'
-import { dayShort, dayText } from '../../lib/books.js'
+import { managerActivity, managerHisaab, managerReport } from '../../lib/managerBook.js'
+import { balanceBook, bookEntries, dayShort, dayText } from '../../lib/books.js'
 import { addDays, dateStr, fmtClock, rupee, timeAgo } from '../../lib/format.js'
 import { toWa, waLink } from '../../lib/whatsapp.js'
-import Hisaab, { foodLeft } from './Hisaab.jsx'
+import BooksHome from '../admin/books/BooksHome.jsx'
+import BooksDay from '../admin/books/BooksDay.jsx'
+import BooksExpenses from '../admin/books/BooksExpenses.jsx'
+import BooksBalance from '../admin/books/BooksBalance.jsx'
+import BooksPeople from '../admin/books/BooksPeople.jsx'
+import BooksNotes from '../admin/books/BooksNotes.jsx'
+import BookTabs from './BookTabs.jsx'
 import History from './History.jsx'
 import Numbers from './Numbers.jsx'
-import Notes from './Notes.jsx'
-import { ErrorNote, box, green, input, plain, small, useRun } from './bits.jsx'
+import { ErrorNote, box, green, input, plain, small } from './bits.jsx'
 
 const money = (n) => (Number(n) < 0 ? `−${rupee(-n)}` : rupee(n))
 const sum = (list, f) => list.reduce((n, x) => n + Number(f(x) || 0), 0)
 const hours = (m) => (m < 1 ? '' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`)
-const TABS = [['all', 'Overview'], ['did', 'What they did'], ['orders', 'Orders'], ['hisaab', 'Hisaab'], ['notes', 'Notes']]
+const TABS = [['all', 'Overview'], ['did', 'What they did'], ['orders', 'Orders'], ['hisaab', 'Hisaab']]
+// Their Hisaab: the owner's pages, with the manager's book (lib/manager.js).
+const BOOK = { home: BooksHome, day: BooksDay, expenses: BooksExpenses, balance: BooksBalance, people: BooksPeople, notes: BooksNotes }
+/** Food: what the customers paid, less what the restaurants get. */
+const foodLeft = (d) => Number(d.food.sales) - Number(d.food.cost)
 const RANGES = [[0, 'Today'], [6, '7 days'], [29, '30 days']]
+
+// The orders of each day, with what the manager wrote in their Hisaab.
+async function withBook(from, to) {
+  const [h, entries] = await Promise.all([managerHisaab(from, to), bookEntries()])
+  const of = (day, kind) => sum((entries ?? []).filter((e) => e.entry_date === day && e.kind === kind), (e) => e.amount)
+  return { started: h.started, balance: balanceBook(entries ?? []).now ?? 0, days: h.days.map((d) => ({ ...d, written: of(d.day, 'profit'), expenses: of(d.day, 'expense') })) }
+}
 
 // The owner's Admin → Manager (updates 149, 150): how the manager is running Jholzo, everything they changed and when,
 // what is left undone, and their Hisaab. The button on top opens the manager's own panel, to look or to run it.
 export default function OwnerView() {
-  const [tab, setTab] = useState('all')
+  const [params, setParams] = useSearchParams()
+  const page = params.get('hisaab')
+  const [other, setOther] = useState('all')
+  const tab = page ? 'hisaab' : other
+  const setTab = (k) => { setOther(k); setParams(k === 'hisaab' ? { hisaab: 'home' } : {}, { replace: true }) }
+  const Book = BOOK[page] ?? BooksHome
   const [back, setBack] = useState(6)
   const [day, setDay] = useState('')
   const today = dateStr()
   const from = addDays(today, -back)
-  const { data: rep, error, refresh, reload } = useData(() => managerReport(from, today), [from, today])
-  const { data: book, refresh: refreshBook } = useData(() => managerHisaab(from, today).catch(() => null), [from, today])
+  const { data: rep, error, refresh } = useData(() => managerReport(from, today), [from, today])
+  const { data: book, refresh: refreshBook } = useData(() => withBook(from, today).catch(() => null), [from, today])
   useAutoRefresh(() => { refresh(); refreshBook() }, 30_000)
 
   if (error) return <ErrorNote text={error.message} />
@@ -38,7 +59,7 @@ export default function OwnerView() {
   return (
     <div className="space-y-5">
       <Who list={rep.managers} />
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-black/[0.06] p-1 sm:grid-cols-5" role="tablist">
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/[0.06] p-1 sm:grid-cols-4" role="tablist">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setDay('') }} className={`min-h-11 rounded-xl text-[14px] font-bold ${tab === k ? 'bg-[#fff] shadow' : 'text-neutral-600'}`}>{label}</button>)}
       </div>
       {tab === 'all' && (
@@ -49,13 +70,11 @@ export default function OwnerView() {
           </div>
           <Totals rep={rep} book={book} />
           <Days rep={rep} book={book} open={(d) => { setDay(d); setTab('did') }} />
-          <Start day={rep.start_day} done={reload} />
         </>
       )}
       {tab === 'did' && <Did day={day} setDay={setDay} />}
       {tab === 'orders' && <><Numbers /><History /></>}
-      {tab === 'hisaab' && <Hisaab />}
-      {tab === 'notes' && <Notes />}
+      {tab === 'hisaab' && <div><BookTabs at={!BOOK[page] || page === 'home' ? '' : page} hide={['deliveries', 'bills']} /><Book key={page} /></div>}
     </div>
   )
 }
@@ -194,19 +213,6 @@ function Did({ day, setDay }) {
       {!state.loading && !items.length && !state.error && <p className={`${box} p-6 text-center text-[15px] text-neutral-700`}>{day ? `Nothing was done on ${dayText(day)}.` : 'Nothing yet. Everything the manager changes shows here.'}</p>}
       {state.loading && <p className="px-1 text-neutral-700">Loading…</p>}
       {state.more && !state.loading && <button type="button" onClick={() => load(state.rows.at(-1).id)} className={plain}>Show older</button>}
-    </section>
-  )
-}
-
-function Start({ day, done }) {
-  const [v, setV] = useState(day)
-  const { busy, error, run } = useRun()
-  return (
-    <section className={`${box} space-y-2 p-4`}>
-      <h2 className="text-[16px] font-bold">Their Hisaab starts on</h2>
-      <p className="text-[14px] text-neutral-700">From ₹0 on this day. Your own Hisaab is not touched, and they can't see it.</p>
-      <div className="flex gap-2"><input type="date" value={v} aria-label="First day" onChange={(e) => setV(e.target.value)} className={input} /><button type="button" disabled={busy || !v || v === day} onClick={() => run(async () => { await setManagerStart(v); await done() })} className={`${small} shrink-0 px-5`}>{busy ? 'Saving…' : v === day ? 'Saved' : 'Save'}</button></div>
-      <ErrorNote text={error} />
     </section>
   )
 }

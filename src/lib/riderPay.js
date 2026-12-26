@@ -3,6 +3,8 @@
 // Demo mode (no database) keeps a small example in this tab.
 import { supabase as sb } from './supabase.js'
 import { addDays, dateStr } from './format.js'
+import { managerBook } from './manager.js'
+import { bookEntries, bookPeople } from './books.js'
 
 const missing = (e) => /does not exist|Could not find|schema cache|PGRST20[0-9]/i.test(String(e?.message ?? e))
 
@@ -18,7 +20,15 @@ async function act(name, args) {
 }
 
 /** { today, people: [...], payers: [{ id, name }] }. Null before update 138. */
-export const payBoard = () => (sb ? rpc('admin_pay_board', {}) : Promise.resolve(demoBoard()))
+export async function payBoard() {
+  if (!managerBook()) return sb ? rpc('admin_pay_board', {}) : demoBoard()
+  // For the manager: who paid is picked from their own book, and what was written there is marked (update 152).
+  const [data, people, entries] = await Promise.all([sb ? rpc('admin_pay_board', {}) : demoBoard(), bookPeople(), bookEntries()])
+  if (!data) return data
+  const written = new Set((entries ?? []).map((e) => e.pay_id).filter(Boolean))
+  return { ...data, payers: (people ?? []).filter((x) => x.active && x.role !== 'delivery'),
+    people: data.people.map((p) => ({ ...p, payments: p.payments.map((x) => ({ ...x, in_hisaab: written.has(x.id) || (!sb && x.in_hisaab) })) })) }
+}
 
 export async function setPay(p, { salary, cycle, countFrom, perOrder, petrol, from }) {
   const n = (v) => Number(v) || 0
@@ -32,7 +42,7 @@ export async function markDay(p, day, worked) {
 export async function addPayment(p, { kind, amount, on, note, payer }) {
   if (!(Number(amount) > 0)) throw new Error('Write the amount paid.')
   if (!sb) { demo.find((x) => x.name === p.name).payments.unshift({ id: String(Math.random()), kind, amount: Number(amount), paid_on: on || dateStr(), note: note || '', in_hisaab: !!payer }); return }
-  return act('admin_pay_paid', { p_person: p.person_id, p_kind: kind, p_amount: Number(amount), p_on: on || null, p_note: note || '', p_payer: payer || '' })
+  return act('admin_pay_paid', { p_person: p.person_id, p_kind: kind, p_amount: Number(amount), p_on: on || null, p_note: note || '', p_payer: payer || '', ...(managerBook() ? { p_book: 'manager' } : {}) })
 }
 export async function undoPayment(p, id) {
   if (!sb) { const d = demo.find((x) => x.name === p.name); d.payments = d.payments.filter((x) => x.id !== id); return }

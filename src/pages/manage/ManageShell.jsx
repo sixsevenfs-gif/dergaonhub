@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, BellRing, ClipboardList, House, IndianRupee, LayoutGrid, Package, Store, Sun, Volume2, WifiOff } from 'lucide-react'
 import { ordersCheck } from '../../lib/store.js'
 import { foodNewCount } from '../../lib/foodAdmin.js'
@@ -21,9 +21,8 @@ import Shops from './Shops.jsx'
 import More, { PAGE_NAMES } from './More.jsx'
 import Guide from './Guide.jsx'
 import Products from './Products.jsx'
-import Hisaab from './Hisaab.jsx'
+import BookTabs from './BookTabs.jsx'
 import History from './History.jsx'
-import Notes from './Notes.jsx'
 import ManageSettings from './Settings.jsx'
 import Locked from './Locked.jsx'
 import Toast from './Toast.jsx'
@@ -36,9 +35,10 @@ const OWN = {
   '/admin/board': [Board, 'Orders'],
   '/admin/shops': [Shops, 'Restaurants'],
   '/admin/products': [Products, 'Grocery products'],
-  '/admin/hisaab': [Hisaab, 'Hisaab'],
+  // Hisaab: the owner's own pages (pages/admin/books) with the manager's book (update 152).
+  '/admin/hisaab': [() => <Navigate to="/admin/books" replace />, 'Hisaab'],
   '/admin/history': [History, 'Order history'],
-  '/admin/notes': [Notes, 'Notes'],
+  '/admin/notes': [() => <Navigate to="/admin/books/notes" replace />, 'Hisaab'],
   '/admin/settings': [ManageSettings, 'Settings'],
   '/admin/more': [More, 'More'],
   '/admin/guide': [Guide, 'How to run Jholzo'],
@@ -48,13 +48,13 @@ const TABS = [
   ['/admin/board', 'Orders', ClipboardList],
   ['/admin/shops', 'Food', Store],
   ['/admin/products', 'Grocery', Package],
-  ['/admin/hisaab', 'Hisaab', IndianRupee],
+  ['/admin/books', 'Hisaab', IndianRupee],
   ['/admin/more', 'More', LayoutGrid],
 ]
 const tabOf = (p) => (p === '/admin' ? '/admin'
   : p === '/admin/board' || p === '/admin/history' || /^\/admin\/(food\/)?orders\/./.test(p) ? '/admin/board'
   : p === '/admin/shops' || /^\/admin\/food\/restaurants\/./.test(p) ? '/admin/shops'
-  : p.startsWith('/admin/products') ? '/admin/products' : p === '/admin/hisaab' || p === '/admin/notes' ? '/admin/hisaab' : '/admin/more')
+  : p.startsWith('/admin/products') ? '/admin/products' : p.startsWith('/admin/books') ? '/admin/books' : '/admin/more')
 
 function useOnline() {
   const [on, setOn] = useState(() => navigator.onLine !== false)
@@ -81,8 +81,9 @@ export default function ManageShell({ manager }) {
   const awake = useAwake()
   const [tested, setTested] = useState(false)
   const waiting = (orders ?? []).filter((o) => o.group === 'todo').length
+  const inBooks = pathname === '/admin/books' || pathname.startsWith('/admin/books/')
   // Nothing of what is locked for a manager (the database refuses it too).
-  const [Page, title] = lockedPage(pathname) ? [Locked, 'Locked'] : OWN[pathname] ?? [null, PAGE_NAMES[pathname] ?? '']
+  const [Page, title] = lockedPage(pathname) ? [Locked, 'Locked'] : OWN[pathname] ?? [null, inBooks ? 'Hisaab' : PAGE_NAMES[pathname] ?? '']
   const online = useOnline()
   const tab = tabOf(pathname)
 
@@ -112,7 +113,7 @@ export default function ManageShell({ manager }) {
         <header className="sticky top-0 z-30 bg-[#14492a] pt-[env(safe-area-inset-top)] text-white">
           {!manager && <div className="bg-[#ffd34d] text-[#14201a]"><div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4"><span className="text-[14px] font-semibold">You are in the manager's panel</span><button type="button" onClick={() => { setPhoneView(false); navigate('/admintc/manager') }} className="min-h-11 shrink-0 text-[14px] font-bold underline underline-offset-2">Back to my Admin</button></div></div>}
           <div className="mx-auto flex h-15 max-w-xl items-center gap-2 px-3">
-            {TABS.some(([to]) => to === pathname)
+            {TABS.some(([to]) => to === pathname) || inBooks
               ? <h1 className="pl-1 text-[20px] font-bold">{title || PAGE_NAMES[pathname] || 'Jholzo Manager'}</h1>
               : <><button type="button" onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate(tab))} aria-label="Back" className="grid size-11 place-items-center rounded-full active:bg-white/15"><ArrowLeft size={23} /></button>
                 {title && <h1 className="min-w-0 truncate text-[19px] font-bold">{title}</h1>}</>}
@@ -141,7 +142,7 @@ export default function ManageShell({ manager }) {
           {DEMO_MODE && pathname === '/admin' && <p className="mb-3 rounded-2xl bg-amber-100 px-4 py-2 text-[13px] text-amber-900">Example data, not real orders.</p>}
           {/* The older pages have their name on top too: once is enough. Letters under 16px in a box make an iPhone zoom in,
               and the next tap misses. */}
-          <div key={pathname} className={`tsl-in ${!Page && PAGE_NAMES[pathname] ? '[&_h1]:hidden' : ''} ${Page ? '' : '[&_input]:text-[16px] [&_select]:text-[16px] [&_textarea]:text-[16px]'}`}>{Page ? <Page manager={manager} /> : <Outlet />}</div>
+          <div key={pathname} className={`tsl-in ${!Page && PAGE_NAMES[pathname] && !inBooks ? '[&_h1]:hidden' : ''} ${Page ? '' : '[&_input]:text-[16px] [&_select]:text-[16px] [&_textarea]:text-[16px]'}`}>{inBooks && <BookTabs at={pathname.split('/')[3] ?? ''} />}{Page ? <Page manager={manager} /> : <Outlet />}</div>
         </main>
 
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#fff] pb-[env(safe-area-inset-bottom)]">

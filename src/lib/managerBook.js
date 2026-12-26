@@ -1,4 +1,5 @@
-// The manager's own Hisaab (update 150) and what the owner sees of the manager (Admin → Manager).
+// The numbers and the history of the orders in the manager's panel, and what the owner sees of the manager
+// (Admin → Manager). Their Hisaab itself is in lib/books.js (update 152).
 // Demo mode (no database) keeps an example in this tab.
 import { supabase as sb } from './supabase.js'
 import { addDays, dateStr } from './format.js'
@@ -16,14 +17,7 @@ const T = dateStr()
 const at = (day, h, m = 0) => `${day}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+05:30`
 const demo = {
   start: addDays(T, -6),
-  entries: [
-    { id: 'x4', kind: 'expense', own: true, amount: 120, day: T, title: 'Petrol', note: '', by_name: 'Rahul', created_at: at(T, 10) },
-    { id: 'x1', kind: 'expense', amount: 180, day: T, title: 'Delivery bags', note: '', by_name: 'Rahul', created_at: at(T, 11) },
-    { id: 'x3', kind: 'profit', amount: 160, day: addDays(T, -1), title: '', note: '', by_name: 'Rahul', created_at: at(addDays(T, -1), 21) },
-    { id: 'x2', kind: 'in', amount: 1000, day: addDays(T, -2), title: 'My own money', note: '', by_name: 'Rahul', created_at: at(addDays(T, -2), 9) },
-  ],
 }
-demo.notes = [{ id: 'n1', body: 'Suki da cafe: closed every Tuesday from January.', important: true, by_name: 'Rahul', created_at: at(T, 10), updated_at: at(T, 10) }, { id: 'n2', body: 'New rider Bikash wants to join. Call after Sunday.', important: false, by_name: 'Rahul', created_at: at(addDays(T, -2), 18), updated_at: at(addDays(T, -2), 18) }]
 const demoOrders = () => Array.from({ length: 7 }, (_, d) => addDays(T, -d)).flatMap((day, d) => Array.from({ length: 5 - (d % 3) }, (_, i) => {
   const food = i % 5 !== 4
   const total = food ? 120 + i * 45 : 412, cost = food ? 80 + i * 33 : 338, rider = 10 + i * 4
@@ -38,52 +32,22 @@ function demoHisaab(from, to) {
   const days = []
   for (let d = to < T ? to : T; d >= from && d >= demo.start; d = addDays(d, -1)) {
     const l = list.filter((o) => o.day === d)
-    days.push({ day: d, own: demo.entries.filter((e) => e.own && e.day === d).reduce((n, e) => n + e.amount, 0), written: demo.entries.filter((e) => e.kind === 'profit' && e.day === d).reduce((n, e) => n + e.amount, 0), expenses: demo.entries.filter((e) => e.kind === 'expense' && e.day === d).reduce((n, e) => n + e.amount, 0), food: part(l.filter((o) => o.kind === 'food')), grocery: part(l.filter((o) => o.kind === 'grocery')) })
+    days.push({ day: d, food: part(l.filter((o) => o.kind === 'food')), grocery: part(l.filter((o) => o.kind === 'grocery')) })
   }
-  const set = demo.entries.filter((e) => e.kind === 'balance').at(-1)
-  const after = demo.entries.filter((e) => e.kind !== 'balance' && (!set || demo.entries.indexOf(e) > demo.entries.indexOf(set)))
-  const balance = (set ? set.amount : 0) + after.reduce((n, e) => n + (['in', 'profit'].includes(e.kind) ? e.amount : e.own ? 0 : -e.amount), 0)
-  const part2 = (f) => after.filter(f).reduce((n, e) => n + e.amount, 0)
-  const made = { start: set?.amount ?? 0, profit: part2((e) => e.kind === 'profit'), put_in: part2((e) => e.kind === 'in'), company: part2((e) => e.kind === 'expense' && !e.own), taken: part2((e) => e.kind === 'out') }
-  const own_total = demo.entries.filter((e) => e.own).reduce((n, e) => n + e.amount, 0)
-  return { today: T, start_day: demo.start, started: T >= demo.start, balance, made, own_total, balance_set: set ? { amount: set.amount, at: set.created_at } : null, no_cost_products: 116, days, orders: list, entries: demo.entries.filter((e) => e.day >= from && e.day <= to).slice().reverse() }
+  return { today: T, start_day: demo.start, started: T >= demo.start, days }
 }
 const act = (id, day, h, m, entity, area, action, label, changes, entityId = '') => ({ id, at: at(day, h, m), actor_id: 'm1', actor_role: 'manager', actor_name: 'Rahul', area, entity, entity_id: entityId, label, action, changes })
 const demoLog = () => [
   act(9, T, 13, 5, 'product_costs', 'catalog', 'update', 'Aashirvaad Atta 1 kg', { cost: [52, 54] }),
   act(8, T, 12, 40, 'food_orders', 'orders', 'update', 'JF-1400', { rider_id: [null, 'r1'] }),
-  act(7, T, 11, 2, 'manager_entries', 'money', 'insert', 'Delivery bags', { kind: [null, 'expense'], amount: [null, 180] }),
+  act(7, T, 11, 2, 'mbook_entries', 'money', 'insert', 'Delivery bags', { kind: [null, 'expense'], amount: [null, 180] }),
   act(6, T, 9, 58, 'food_restaurants', 'catalog', 'update', 'Suki da cafe', { status: ['live', 'paused'] }),
   act(5, addDays(T, -1), 20, 14, 'pay_payments', 'money', 'insert', 'Sourav', { kind: [null, 'orders'], amount: [null, 90] }),
   act(4, addDays(T, -1), 18, 30, 'store_settings', 'settings', 'update', '', { close_time: ['20:00:00', '21:00:00'] }),
 ]
 
-/* ---------- the manager's Hisaab ---------- */
-
+/** The orders of each day: { started, start_day, days: [{ day, food, grocery }] }. */
 export const managerHisaab = (from, to) => (sb ? rpc('manager_hisaab', { p_from: from, p_to: to }) : Promise.resolve(demoHisaab(from, to)))
-export async function addManagerEntry({ kind, amount, day, title, note, own }) {
-  if (!sb) return void demo.entries.push({ id: String(Math.random()), kind, amount: Number(amount), day: day || T, title: title ?? '', note: note ?? '', own: kind === 'expense' && !!own, by_name: 'Rahul', created_at: new Date().toISOString() })
-  await rpc('manager_entry_add', { p_kind: kind, p_amount: Number(amount), p_day: day || null, p_title: title ?? '', p_note: note ?? '', p_own: !!own })
-}
-export async function deleteManagerEntry(id) {
-  if (!sb) { demo.entries = demo.entries.filter((e) => e.id !== id); return }
-  await rpc('manager_entry_delete', { p_id: id })
-}
-/* notes: { id, body, important, by_name, created_at, updated_at }, the important ones first */
-export const managerNotes = () => (sb ? rpc('manager_notes_list') : Promise.resolve([...demo.notes].sort((a, b) => b.important - a.important || b.updated_at.localeCompare(a.updated_at))))
-export async function saveManagerNote({ id = null, body, important = false }) {
-  if (!sb) {
-    const now = new Date().toISOString()
-    if (id) Object.assign(demo.notes.find((n) => n.id === id), { body, important, updated_at: now })
-    else demo.notes.push({ id: String(Math.random()), body, important, by_name: 'Rahul', created_at: now, updated_at: now })
-    return
-  }
-  await rpc('manager_note_save', { p_id: id, p_body: body, p_important: important })
-}
-export async function deleteManagerNote(id) {
-  if (!sb) { demo.notes = demo.notes.filter((n) => n.id !== id); return }
-  await rpc('manager_note_delete', { p_id: id })
-}
 /** The panel is on the screen now. Never disturbs the page. */
 export const managerSeen = () => { if (sb) sb.rpc('manager_seen').then(() => {}, () => {}) }
 
@@ -123,8 +87,4 @@ export async function managerReport(from, to) {
 export async function managerActivity({ day = null, before = null, limit = 60 } = {}) {
   if (sb) return rpc('owner_manager_activity', { p_day: day, p_before: before, p_limit: limit })
   return { rows: demoLog().filter((r) => (!day || r.at.startsWith(day)) && (!before || r.id < before)), names: { people: { r1: 'Sourav' }, restaurants: {}, categories: {} } }
-}
-export async function setManagerStart(day) {
-  if (!sb) { demo.start = day; return }
-  await rpc('owner_manager_start', { p_day: day })
 }

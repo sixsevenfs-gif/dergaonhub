@@ -5,6 +5,7 @@ import { useData } from '../../../lib/useData.js'
 import { dateStr, rupee } from '../../../lib/format.js'
 import { downloadCSV } from '../../../lib/report.js'
 import { balanceBook, bookDeliveries, bookEntries, bookPeople, dayText, entriesCSV, inRange, roleLabel, summary } from '../../../lib/books.js'
+import { bookPath, managerBook } from '../../../lib/manager.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
 import { Empty, Stat } from './BooksBits.jsx'
 import { usePeriod } from './usePeriod.jsx'
@@ -36,7 +37,7 @@ export default function BooksHome() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Hisaab</h1>
-          <p className="text-sm text-neutral-500">Profit, expenses, who paid, the company balance and the delivery boys. Only you see this.</p>
+          <p className="text-sm text-neutral-500">Profit, expenses, who paid, the company balance and the delivery boys. {managerBook() ? 'You and the owner see this.' : 'Only you see this.'}</p>
         </div>
         <button type="button" disabled={!csvRows.length} onClick={() => downloadCSV(`jholzo-hisaab-${dateStr()}.csv`, entriesCSV(csvRows, data.people))}
           className={`${lbtnOutline} min-h-10 shrink-0 text-sm`} title="Download (Excel / Google Sheets)">
@@ -55,10 +56,10 @@ export default function BooksHome() {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <QuickLink to="/admin/books/day" icon={CalendarDays} label="Day book" sub="Profit · who delivered" />
-        <QuickLink to="/admin/books/expenses" icon={Receipt} label="Add expense" sub="What, why, who paid" />
-        <QuickLink to="/admin/books/balance" icon={Landmark} label="Company balance" sub="Money in / out" />
-        <QuickLink to="/admin/books/people" icon={Users} label="People" sub="Partners, delivery boys" />
+        <QuickLink to={bookPath('day')} icon={CalendarDays} label="Day book" sub="Profit · who delivered" />
+        <QuickLink to={bookPath('expenses')} icon={Receipt} label="Add expense" sub="What, why, who paid" />
+        <QuickLink to={bookPath('balance')} icon={Landmark} label="Company balance" sub="Money in / out" />
+        <QuickLink to={bookPath('people')} icon={Users} label="People" sub="Partners, delivery boys" />
       </div>
 
       <section className={`${lcard} p-4`}>

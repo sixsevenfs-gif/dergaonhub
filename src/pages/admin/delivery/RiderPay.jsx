@@ -6,7 +6,7 @@ import { addDays, fmtClock, rupee } from '../../../lib/format.js'
 import { dayShort, dayText } from '../../../lib/books.js'
 import { addPayment, comingSalaries, markDay, paceDay, payBoard, setPay, undoPayment } from '../../../lib/riderPay.js'
 import { NeedsUpdate } from '../food/FoodBits.jsx'
-import { inPanel } from '../../../lib/manager.js'
+import { managerBook } from '../../../lib/manager.js'
 import { DeleteButton, Field, Msg, Stat } from '../books/BooksBits.jsx'
 
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`
@@ -171,7 +171,7 @@ function useSave(done) {
 
 function PaidForm({ p, kind, today, payers, done }) {
   const due = Number(kind === 'salary' ? p.salary_due : kind === 'petrol' ? p.petrol_due : p.orders_due)
-  const [f, setF] = useState({ amount: due ? String(due) : '', on: today, note: '', payer: '' })
+  const [f, setF] = useState({ amount: due ? String(due) : '', on: today, note: '', payer: managerBook() ? 'company' : '' })
   const { busy, msg, run } = useSave(done)
   const set = (patch) => setF({ ...f, ...patch })
   return (
@@ -181,14 +181,14 @@ function PaidForm({ p, kind, today, payers, done }) {
         <Field label="Amount paid (₹)"><input className={lfield} inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value.replace(/[^0-9.]/g, '') })} /></Field>
         <Field label="Paid on"><input type="date" className={lfield} max={today} value={f.on} onChange={(e) => set({ on: e.target.value })} /></Field>
         <Field label="Note (optional)"><input className={lfield} maxLength={200} placeholder="e.g. UPI, cash" value={f.note} onChange={(e) => set({ note: e.target.value })} /></Field>
-        {/* The owner's books. A manager's salary payment goes into their own Hisaab by itself (update 150). */}
-        {!inPanel() && <Field label="Also write it in Hisaab expenses?">
+        {/* In the manager's panel this is the manager's Hisaab (update 152). */}
+        <Field label="Also write it in Hisaab expenses?">
           <select className={lfield} value={f.payer} onChange={(e) => set({ payer: e.target.value })}>
             <option value="">No</option>
             <option value="company">Yes, paid from company balance</option>
             {payers.map((x) => <option key={x.id} value={x.id}>Yes, {x.name} paid</option>)}
           </select>
-        </Field>}
+        </Field>
       </div>
       <Msg msg={msg} />
       <button type="button" disabled={busy || !(Number(f.amount) > 0)} onClick={() => run(() => addPayment(p, { kind, ...f }))} className={`${lbtnDark} w-full`}><Check size={16} /> Save as paid</button>

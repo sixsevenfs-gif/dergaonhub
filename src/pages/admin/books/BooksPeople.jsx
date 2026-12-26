@@ -96,13 +96,14 @@ export default function BooksPeople() {
                       : `Paid ${rupee(r.paid)} · Put in ${rupee(r.putIn)}${r.orders ? ` · ${r.days} day${r.days === 1 ? '' : 's'} worked · ${r.orders} delivered` : ''}`}
                   </p>
                 </div>
-                <Toggle checked={r.person.active} onChange={(on) => run(() => savePerson({ ...r.person, active: on }))} label={`${r.person.name} active`} />
+                {!r.person.shared && <Toggle checked={r.person.active} onChange={(on) => run(() => savePerson({ ...r.person, active: on }))} label={`${r.person.name} active`} />}
               </div>
               <div className="mt-2 flex items-center gap-4">
-                <button type="button" onClick={() => { setEditing(r.person.id); setForm({ name: r.person.name, role: r.person.role, phone: r.person.phone, note: r.person.note }); setMsg(null); window.scrollTo({ top: 0 }) }}
-                  className="text-xs font-semibold text-neutral-700">Change</button>
+                {/* In the manager's book the delivery boys are the riders who log in (update 152). */}
+                {r.person.shared ? <span className="text-xs text-neutral-500">Counted from the Partner app</span> : <button type="button" onClick={() => { setEditing(r.person.id); setForm({ name: r.person.name, role: r.person.role, phone: r.person.phone, note: r.person.note }); setMsg(null); window.scrollTo({ top: 0 }) }}
+                  className="text-xs font-semibold text-neutral-700">Change</button>}
                 {r.orders > 0 && <Link to={`/admin/books/deliveries?${new URLSearchParams({ person: r.person.name, from: '2000-01-01', to: '2999-12-31' })}`} className="text-xs font-semibold text-emerald-800">Delivery details</Link>}
-                <DeleteButton onDelete={() => run(() => deletePerson(r.person.id))} />
+                {!r.person.shared && !r.person.manager && <DeleteButton onDelete={() => run(() => deletePerson(r.person.id))} />}
               </div>
             </li>
           ))}

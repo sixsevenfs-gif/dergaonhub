@@ -51,11 +51,20 @@ export async function removeManager(id) {
 /* ---------- locked for a manager (the database refuses these too) ---------- */
 
 const LOCKED = ['/admin/app', '/admin/deal', '/admin/food/settings', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/overall',
-  '/admin/books', '/admin/dashboard', '/admin/join', '/admin/food/applications', '/admin/manager']
+  '/admin/dashboard', '/admin/join', '/admin/food/applications', '/admin/manager']
 // Food home shows the owner's old sales; the pages under it are the manager's.
-export const lockedPage = (path) => path === '/admin/food' || (path !== '/admin/books/bills' && LOCKED.some((p) => path === p || path.startsWith(`${p}/`)))
+export const lockedPage = (path) => path === '/admin/food' || LOCKED.some((p) => path === p || path.startsWith(`${p}/`))
 /** The manager's panel is on the screen: for a manager always, for the owner while it is open. */
 export const inPanel = () => manager || phoneView()
+
+/* ---------- whose Hisaab ---------- */
+
+// The Hisaab pages (pages/admin/books) are the same for both; only the book differs (update 152). The manager's book
+// opens in the panel, and for the owner in Admin → Manager. The database never gives a manager the owner's.
+const ownerLooks = () => window.location.pathname.replace(/\/+$/, '') === '/admin/manager'
+export const managerBook = () => inPanel() || ownerLooks()
+/** The address of a Hisaab page ('' = its home) in the book that is open. */
+export const bookPath = (page = '') => (!inPanel() && ownerLooks() ? `/admin/manager?hisaab=${page || 'home'}` : `/admin/books${page ? `/${page}` : ''}`)
 
 /* ---------- Home: what to pay ---------- */
 

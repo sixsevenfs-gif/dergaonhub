@@ -334,11 +334,14 @@ export function describeActivity(a, names = {}) {
       link = '/admin/books/bills'
       text = has('last_paid') ? `Marked ${L} as paid` : `Changed the bill ${L}`
       break
-    case 'manager_entries': {
-      link = '/admin/manager'
-      const v = a.action === 'delete' ? was : now
-      const kind = { profit: 'profit', expense: 'expense', in: 'money put in', out: 'money taken out', balance: 'balance' }[v('kind')] ?? 'line'
-      text = `${a.action === 'delete' ? 'Deleted' : 'Wrote'} in Hisaab: ${kind} ₹${Number(v('amount') ?? 0)}${a.label ? ` (${a.label})` : ''}`
+    case 'manager_entries':      // before update 152
+    case 'mbook_entries': {
+      link = '/admin/manager?hisaab=home'
+      const v = (k) => (a.action === 'delete' ? was(k) : now(k))
+      const kind = { profit: 'profit', expense: 'expense', in: 'money put in', money_in: 'money put in', out: 'money taken out', balance_out: 'money taken out', balance: 'balance', balance_set: 'balance' }[v('kind')] ?? 'line'
+      const amount = `₹${Number(v('amount') ?? 0)}`
+      text = a.action === 'update' ? `Changed in Hisaab${a.label ? `: ${a.label}` : ''}${has('amount') ? `, ₹${Number(was('amount') ?? 0)} → ${amount}` : ''}`
+        : `${a.action === 'delete' ? 'Deleted' : 'Wrote'} in Hisaab: ${kind} ${amount}${a.label ? ` (${a.label})` : ''}`
       break
     }
     default:
