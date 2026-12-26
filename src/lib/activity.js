@@ -209,6 +209,7 @@ export function describeActivity(a, names = {}) {
       link = '/admin/food/restaurants'
       if (a.action === 'insert') text = `Added restaurant ${L}`
       else if (a.action === 'delete') text = `Removed restaurant ${L}`
+      else if (has('list_order')) { text = 'Changed the order of the restaurants in the app'; details = [now('list_order') || 'A to Z'] }
       else if (has('status') && keys.length === 1) text = `${L} is now ${fmt('status', now('status'), names)} (was ${fmt('status', was('status'), names)})`
       else { text = `Changed restaurant ${L}`; details = others() }
       break

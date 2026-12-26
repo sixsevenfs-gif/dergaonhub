@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Phone, Plus, Search } from 'lucide-react'
 import { lbtnDark, lcard, lfield } from '../../../components/ui.js'
 import { fssaiDaysLeft } from '../../../lib/foodAdmin.js'
+import { useRole } from '../../../lib/role.js'
 import DeskShell from './desk/DeskShell.jsx'
+import ListOrder from './desk/ListOrder.jsx'
 import { STATUSES } from './desk/meta.js'
 import { fresh, go, pathFor } from './desk/nav.js'
 import { store } from './desk/store.js'
@@ -23,6 +25,7 @@ const inApp = (r) => r.status === 'live' && !!r.fssai_number?.trim()
 
 function List() {
   const toast = useToast()
+  const { isViewer } = useRole()
   const [rows, setRows] = useState(null)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
@@ -109,6 +112,8 @@ function List() {
           <button key={s.id} type="button" onClick={() => setFilter(s.id)} className={chip(filter === s.id)}>{s.label} ({count(s.id)})</button>
         ))}
       </div>
+
+      <ListOrder rows={rows} version={(rows ?? []).filter(inApp).map((r) => r.id).sort().join()} canChange={!isViewer} />
 
       <div className={`${lcard} flex items-center gap-3 p-3`}>
         <p className="min-w-0 flex-1 text-sm text-neutral-600">

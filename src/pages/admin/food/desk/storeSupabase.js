@@ -61,6 +61,15 @@ export const supabaseStore = {
   async updateRestaurant(id, patch) {
     return check(await sb.from('food_restaurants').update(patch).eq('id', id).select('*').single())
   },
+  // Update 148: the order in the app, [{ id, part }] (lib/listOrder.js). Null before that update.
+  async listOrder() {
+    const { data, error } = await sb.rpc('food_list_order_read')
+    if (error && /could not find the function|does not exist|schema cache/i.test(error.message)) return null
+    return check({ data, error })
+  },
+  async saveListOrder({ top, bottom }) {
+    return check(await sb.rpc('food_list_order_save', { p_top: top, p_bottom: bottom }))
+  },
   async deleteRestaurant(id) {
     // Its photos go too (best effort); menu and paper rows go with the restaurant row.
     const [r, items, files] = await Promise.all([this.getRestaurant(id), this.listItems(id), this.listFiles(id)])

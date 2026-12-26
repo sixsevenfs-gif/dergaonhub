@@ -122,6 +122,19 @@ export const demoStore = {
     save()
     return clone(r)
   },
+  async listOrder() {
+    await wait()
+    const d = load()
+    const { top, bottom } = d.listOrder ?? { top: [], bottom: [] }
+    const shown = d.restaurants.filter((r) => r.status === 'live' && r.fssai_number?.trim()).sort((a, b) => a.name.localeCompare(b.name))
+    const pick = (ids, part) => ids.filter((id) => shown.some((r) => r.id === id)).map((id) => ({ id, part }))
+    return [...pick(top, 'top'), ...shown.filter((r) => ![...top, ...bottom].includes(r.id)).map((r) => ({ id: r.id, part: 'az' })), ...pick(bottom, 'bottom')]
+  },
+  async saveListOrder(order) {
+    load().listOrder = clone(order)
+    save()
+    return this.listOrder()
+  },
   async deleteRestaurant(id) {
     const d = load()
     for (const i of d.items.filter((x) => x.restaurant_id === id)) delete d.photos[i.photo]
