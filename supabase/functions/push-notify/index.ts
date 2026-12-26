@@ -347,38 +347,66 @@ const named = (c: { title: string; body: string; title_plain?: string; body_plai
   ? { title: c.title.replaceAll('{name}', name), body: c.body.replaceAll('{name}', name) }
   : { title: c.title_plain ?? '', body: c.body_plain ?? '' }
 
+// Busy or cut off: worth another try. (A phone that removed the app is "gone"; a message Firebase or Apple calls wrong stays wrong.)
+const again = (res: Result) => res.r === 'fail' && !/^(Apple )?400|^No wording/.test(res.why ?? '')
+
 // Sends one saved notification. Taking it ("queued" → "sending") happens once, so two calls never send it twice.
+// Update 153: each phone reached is written down (push_done), so a round that is cut off goes on where it stopped, and
+// phones that were not reached get it in the timer's next round (push_campaign_round).
 async function sendCampaign(id: string) {
+  const started = Date.now()
   const claim = await db(`push_campaigns?id=eq.${id}&status=eq.queued`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'sending' }),
   })
   const [c] = claim.ok ? await claim.json() : []
   if (!c) return json({ error: 'This one was already sent.' }, 409)
+  const round = async (left: number, error: string) => {
+    const res = await db('rpc/push_campaign_round', { method: 'POST', body: JSON.stringify({ p_campaign: id, p_left: left, p_error: error }) })
+    return res.ok ? (await res.text()).replaceAll('"', '') : ''
+  }
+  let left = 1
   try {
-    // Update 139: with each phone's first name, in one JSON value (a list of rows stops at 1,000). Before 139: no names.
+    // Each phone with its first name (update 139), in one JSON value (a list of rows stops at 1,000).
     const people = await db('rpc/push_campaign_people', { method: 'POST', body: JSON.stringify({ p_campaign: id }) })
-    const targets: Person[] = await (people.ok ? people : await db('rpc/push_campaign_targets', {
-      method: 'POST', body: JSON.stringify({ p_audience: c.audience, p_phones: c.phones ?? [] }),
-    })).json()
+    if (!people.ok) throw new Error(`The list of phones did not come: ${people.status}`)
+    const targets: Person[] = await people.json()
     const note: Note = { title: c.title, body: c.body, link: c.link || SITE, kind: 'offer', channel: 'offers', image: c.image || undefined }
-    const result = await sendAll(Array.isArray(targets) ? targets : [], /\{name\}/.test(c.title + c.body)
-      ? async (t: Person) => {
-        const n = { ...note, ...named(c, t.name) }
-        if (!n.title || !n.body || /\{name\}/.test(n.title + n.body)) return { r: 'fail', why: 'No wording without a name.' }
+    const withName = /\{name\}/.test(c.title + c.body)
+    const one = async (t: Person): Promise<Result> => {
+      const n = withName ? { ...note, ...named(c, t.name) } : note
+      if (!n.title || !n.body || /\{name\}/.test(n.title + n.body)) return { r: 'fail', why: 'No wording without a name.' }
+      try {
         return t.platform === 'ios' ? await sendIos(t.token, t.env, n) : await sendAndroid(t.token, n)
+      } catch (e) {
+        return { r: 'fail', why: e instanceof Error ? e.message : String(e) }
       }
-      : note)
-    await db(`push_campaigns?id=eq.${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status: 'sent', targeted: targets.length ?? 0, sent: result.sent, failed: result.failed,
-        error: result.error ? `Some did not go: ${result.error}`.slice(0, 300) : '', finished_at: new Date().toISOString(),
-      }),
-    })
-    return json({ targeted: targets.length ?? 0, ...result })
+    }
+    left = targets.length
+    let error = ''
+    let sent = 0
+    for (let i = 0; i < targets.length && Date.now() - started < 100_000; i += 40) {
+      const part = targets.slice(i, i + 40)
+      const results = await Promise.all(part.map(one))
+      // Firebase or Apple busy: these phones once more, after 1 and then 3 seconds.
+      for (const wait of [1_000, 3_000]) {
+        const busy = results.flatMap((res, k) => again(res) ? [k] : [])
+        if (!busy.length) break
+        await new Promise((go) => setTimeout(go, wait))
+        await Promise.all(busy.map(async (k) => { results[k] = await one(part[k]) }))
+      }
+      const done = part.flatMap((t, k) => again(results[k]) ? [] : [{ campaign: id, token: t.token, ok: results[k].r === 'ok' }])
+      if (done.length) await db('push_done?on_conflict=campaign,token', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(done) })
+      await db(`push_campaigns?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ beat_at: new Date().toISOString() }) })
+      left -= done.length
+      sent += results.filter((res) => res.r === 'ok').length
+      error ||= results.find((res) => res.r === 'fail')?.why ?? ''
+      for (const [k, res] of results.entries()) if (res.r === 'gone') await db(`device_tokens?token=eq.${encodeURIComponent(part[k].token)}`, { method: 'DELETE' })
+    }
+    const status = await round(left, error || (left > 0 ? 'Out of time' : ''))
+    return json({ status, targeted: targets.length, sent, left, ...(error ? { error } : {}) })
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e)
-    await db(`push_campaigns?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'failed', error, finished_at: new Date().toISOString() }) })
+    await round(Math.max(1, left), error)
     return json({ error }, 500)
   }
 }

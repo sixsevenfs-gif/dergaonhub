@@ -188,7 +188,7 @@ export default function AdminNotifications() {
             </div>
             <input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} className={lfield} />
             <p className="text-xs text-neutral-500">
-              {sendAt ? `Goes out ${whenText(new Date(sendAt).toISOString())}. ` : ''}Up to {MAX_SCHEDULED} can wait at once ({waiting.length} now), up to 60 days ahead. It is sent by the server: this page and your phone can be off.
+              {sendAt ? `Goes out ${whenText(new Date(sendAt).toISOString())}. ` : ''}Up to {MAX_SCHEDULED} can wait at once ({waiting.length} now), up to 130 days ahead. It is sent by the server: this page and your phone can be off.
             </p>
           </div>
         )}

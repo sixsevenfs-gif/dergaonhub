@@ -103,7 +103,7 @@ async function sendPushNow({ title, body, titlePlain, bodyPlain, image = '', lin
 }
 
 /** Most notifications that can wait to be sent at once (the database checks it too, update 078). */
-export const MAX_SCHEDULED = 40
+export const MAX_SCHEDULED = 200
 
 /**
  * Saves a notification to be sent at `sendAt` (update 078). The database's own timer sends it then, whether or not
