@@ -4,33 +4,35 @@ import Wordmark from '../../components/Wordmark.jsx'
 import Field from '../../components/Field.jsx'
 import { lbtnDark, lcard, lfield } from '../../components/ui.js'
 import { adminSignIn, ownerOtpLogin, ownerOtpSend } from '../../lib/store.js'
+import { phoneView } from '../../lib/manager.js'
 
 // Owner: phone number + OTP (update 095; one owner login at a time). Team (executive, viewer): email + password
-// created in Supabase → Authentication → Users.
+// created in Supabase → Authentication → Users. A manager (update 149) logs in like the owner, on /manage.
 export default function AdminLogin({ onDone }) {
   const [tab, setTab] = useState('owner')
+  const manage = phoneView()
   return (
     <main className="min-h-screen bg-neutral-100 px-4 pt-10 font-ui text-neutral-900">
       <div className="mx-auto max-w-sm">
         <Wordmark theme="light" />
         <div className={`${lcard} mt-6 p-5`}>
-          <h1 className="text-xl font-black">Jholzo Admin</h1>
-          <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-neutral-100 p-1" role="tablist">
+          <h1 className="text-xl font-black">{manage ? 'Jholzo Manager' : 'Jholzo Admin'}</h1>
+          {!manage && <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-neutral-100 p-1" role="tablist">
             {[['owner', 'Owner', Smartphone], ['team', 'Team', KeyRound]].map(([k, l, Icon]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                 className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold ${tab === k ? 'bg-neutral-900 text-white shadow' : 'text-neutral-600'}`}>
                 <Icon size={16} /> {l}
               </button>
             ))}
-          </div>
-          {tab === 'owner' ? <OwnerOtp onDone={onDone} /> : <TeamLogin onDone={onDone} />}
+          </div>}
+          {manage || tab === 'owner' ? <OwnerOtp onDone={onDone} manage={manage} /> : <TeamLogin onDone={onDone} />}
         </div>
       </div>
     </main>
   )
 }
 
-function OwnerOtp({ onDone }) {
+function OwnerOtp({ onDone, manage }) {
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(false)
@@ -67,11 +69,11 @@ function OwnerOtp({ onDone }) {
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button type="submit" disabled={busy || code.length < 4} className={`${lbtnDark} h-12 w-full`}><LogIn size={18} /> {busy ? 'Checking…' : 'Log in'}</button>
       <button type="button" onClick={() => { setSent(false); setCode('') }} className="w-full text-sm font-semibold text-neutral-600 underline">Change number / send again</button>
-      <p className="text-xs text-neutral-500">Logging in here logs out the owner's login on any other phone or laptop.</p>
+      <p className="text-xs text-neutral-500">{manage ? 'Your number works on one phone at a time.' : 'Logging in here logs out the owner\'s login on any other phone or laptop.'}</p>
     </form>
   ) : (
     <form onSubmit={send} className="mt-4 space-y-3">
-      <Field label="Owner's mobile number">
+      <Field label={manage ? 'Your mobile number' : 'Owner\'s mobile number'}>
         <div className="flex items-center gap-2">
           <span className="text-neutral-500">+91</span>
           <input inputMode="numeric" autoComplete="tel-national" required value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(-10))} className={lfield} placeholder="10-digit number" />

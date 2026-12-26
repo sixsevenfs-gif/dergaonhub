@@ -3,7 +3,7 @@ import { pendingChangeCount, setViewerMode } from '../../lib/approvals.js'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, BarChart3, Carrot, ClipboardCheck, Bike, BookOpen, CalendarDays, Landmark, Receipt, ClipboardList, HandCoins, Headset, History, House, Inbox, ListChecks, LogIn, LogOut, MessageSquareText, MessageSquareWarning, NotebookPen, Package, ScanBarcode,
-  Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, UserCheck, Users, UtensilsCrossed, WalletMinimal, X, CalendarClock, Bell, Plus, Volume2, VolumeX } from 'lucide-react'
+  Settings, ShoppingBasket, Sparkles, ShoppingCart, SlidersHorizontal, Smartphone, TicketPercent, Store, Trash2, TrendingUp, Truck, UserCheck, UserCog, Users, UtensilsCrossed, WalletMinimal, X, CalendarClock, Bell, Plus, Volume2, VolumeX } from 'lucide-react'
 import AdminLogin from './AdminLogin.jsx'
 import { adminSession, adminSignOut, adminStats, ordersCheck } from '../../lib/store.js'
 import { foodNewCount } from '../../lib/foodAdmin.js'
@@ -17,6 +17,8 @@ import { playClick, saveSoundOn, soundOn, useClickSounds } from './adminSound.js
 import { BOOKS_ON, DEMO_MODE } from '../../config.js'
 import { APP_NAV } from './appNav.js'
 import { hiddenHere, isFullAdmin } from '../../lib/adminMode.js'
+import { phoneView, setManagerLogin } from '../../lib/manager.js'
+import ManageShell from '../manage/ManageShell.jsx'
 
 // The dashboard has four parts, switched at the top: Grocery (the shop), Food (restaurants), Support (every
 // customer problem: help requests from the apps and the website's complaints) and App (app users,
@@ -28,6 +30,7 @@ const SECTIONS = [
   ['support', 'Support', Headset, '/admin/support'],
   ['delivery', 'Delivery', Bike, '/admin/riders'],
   ['app', 'App', Smartphone, '/admin/app'],
+  ['manager', 'Manager', UserCog, '/admin/manager'],
   ...(BOOKS_ON ? [['books', 'Hisaab', BookOpen, '/admin/books']] : []),
 ]
 
@@ -91,6 +94,8 @@ const NAV = {
     ['/admin/books/deliveries', 'Deliveries', null, Bike],
     ['/admin/books/bills', 'Bills', null, CalendarClock],
   ],
+  // Who runs Jholzo while the owner is away (update 150).
+  manager: [['/admin/manager', 'Manager', null, UserCog]],
   app: [
     ...APP_NAV,
     ['/admin/activity', 'Activity log', null, History],
@@ -109,11 +114,12 @@ const BOTTOM = {
 }
 // Settings hold the UPI and bank details, fees and the team; delete wipes orders; payouts and food fees are
 // money; the App part sends to every customer. The owner only.
-const OWNER_ONLY = ['/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/shop/ranjit', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', '/admin/riders/log', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
+const OWNER_ONLY = ['/admin/manager', '/admin/settings', '/admin/deal', '/admin/activity', '/admin/delete-orders', '/admin/food/delete-orders', '/admin/survey', '/admin/sabzi', '/admin/shop/ranjit', '/admin/approvals', '/admin/food/payouts', '/admin/food/settings', '/admin/support-report', '/admin/join', '/admin/join/restaurants', '/admin/riders/pay', '/admin/riders/log', ...APP_NAV.map(([to]) => to), ...NAV.books.map(([to]) => to)]
 
 function sectionOf(pathname) {
   if (pathname.startsWith('/admin/food')) return 'food'
   if (pathname.startsWith('/admin/books')) return 'books'
+  if (pathname === '/admin/manager') return 'manager'
   if (pathname.startsWith('/admin/riders')) return 'delivery'
   if (pathname.startsWith('/admin/join')) return 'join'
   if (pathname.startsWith('/admin/support') || pathname === '/admin/complaints' || pathname === '/admin/rider-issues') return 'support'
@@ -129,11 +135,14 @@ export default function AdminArea() {
   if (!session?.role) return <AdminLogin onDone={reload} />
   // A Viewer's changes go to the owner for approval (update 094).
   setViewerMode(session.role === 'viewer')
+  // Update 149: a manager may do what the owner may, in the phone panel. The owner gets that panel from /manage.
+  setManagerLogin(session.manager)
+  const phone = session.role === 'owner' && (session.manager || phoneView())
   return (
     <>
-      <StillOwner role={session.role} onGone={reload} />
+      <StillOwner role={session.role} manager={session.manager} onGone={reload} />
     <RoleContext.Provider value={session.role}>
-      <AdminShell email={session.email} role={session.role} />
+      {phone ? <ManageShell manager={!!session.manager} /> : <AdminShell email={session.email} role={session.role} />}
     </RoleContext.Provider>
     </>
   )
@@ -141,14 +150,14 @@ export default function AdminArea() {
 
 // One owner login at a time (update 095): when the owner logs in on another phone or laptop, this one stops being
 // the owner; checked every 30 seconds and when the tab comes back, then the login page shows.
-function StillOwner({ role, onGone }) {
+function StillOwner({ role, manager, onGone }) {
   useEffect(() => {
     if (role !== 'owner' || DEMO_MODE) return undefined
     const check = async () => {
       if (document.visibilityState !== 'visible') return
       const s = await adminSession().catch(() => null)
       if (s && s.role !== 'owner') {
-        window.alert('You were logged out: the owner logged in on another phone or laptop.')
+        window.alert(manager ? 'You were logged out. Log in again with your number, or call the owner.' : 'You were logged out: the owner logged in on another phone or laptop.')
         onGone()
       }
     }
@@ -158,7 +167,7 @@ function StillOwner({ role, onGone }) {
       clearInterval(t)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [role, onGone])
+  }, [role, manager, onGone])
   return null
 }
 
@@ -354,7 +363,7 @@ function AdminShell({ email, role }) {
         {/* The App Control Center is wider: its pages show a phone next to the settings (not Settings, the log). */}
         <div className={`tsl-panel mx-auto rounded-[30px] p-3 sm:p-6 print:rounded-none print:border-0 print:bg-white print:p-0 print:shadow-none ${wide ? 'max-w-6xl' : 'max-w-4xl'}`}>
           <div key={pathname} className={`tsl-in mx-auto ${wide ? '' : 'max-w-3xl'}`}>
-            {pathname === sectionHome && !hiddenHere(pathname) && <SectionHero section={section} counts={counts} allowed={allowed} />}
+            {pathname === sectionHome && section !== 'manager' && !hiddenHere(pathname) && <SectionHero section={section} counts={counts} allowed={allowed} />}
             <BackButton home={SECTIONS.find(([key]) => key === section)[3]} />
             {hiddenHere(pathname)
               ? <p className="rounded-2xl border border-neutral-200 bg-white p-6 text-center text-neutral-600">This page is not here.</p>

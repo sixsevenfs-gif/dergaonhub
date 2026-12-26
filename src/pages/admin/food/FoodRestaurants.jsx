@@ -4,6 +4,7 @@ import { ChevronRight, Phone, Plus, Search } from 'lucide-react'
 import { lbtnDark, lcard, lfield } from '../../../components/ui.js'
 import { fssaiDaysLeft } from '../../../lib/foodAdmin.js'
 import { useRole } from '../../../lib/role.js'
+import { inPanel } from '../../../lib/manager.js'
 import DeskShell from './desk/DeskShell.jsx'
 import ListOrder from './desk/ListOrder.jsx'
 import { STATUSES } from './desk/meta.js'
@@ -96,9 +97,10 @@ function List() {
             photos and menu (switch dishes on or off). Changes save by themselves.
           </p>
         </div>
-        <button type="button" onClick={add} disabled={busy === 'add'} className={`${lbtnDark} shrink-0 px-3 text-sm`}>
+        {/* Only the owner adds a restaurant (update 149). */}
+        {!inPanel() && <button type="button" onClick={add} disabled={busy === 'add'} className={`${lbtnDark} shrink-0 px-3 text-sm`}>
           <Plus size={16} /> {busy === 'add' ? 'Adding…' : 'Add'}
-        </button>
+        </button>}
       </div>
 
       <label className="relative block">

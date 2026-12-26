@@ -5,6 +5,7 @@ import { DIETS, daysText, priceText } from './meta.js'
 import { Button, Switch } from './ui.jsx'
 import ItemSheet from './ItemSheet.jsx'
 import PasteMenu from './PasteMenu.jsx'
+import { inPanel } from '../../../../lib/manager.js'
 
 // Sections in the order their first item was added; items without a section go last.
 function grouped(items) {
@@ -113,7 +114,8 @@ export default function MenuTab({ r, items, setItems, toast }) {
         </Button>
       </div>
 
-      {items.length > 0 && (
+      {/* Not for a manager (update 149): one wrong tap and the whole menu is gone. */}
+      {items.length > 0 && !inPanel() && (
         <button onClick={clearAll} disabled={clearing} className="press flex w-full items-center justify-center gap-1.5 rounded-2xl border border-rose-200 bg-white py-2.5 text-[13.5px] font-semibold text-rose-700 disabled:opacity-50">
           <Trash2 size={15} /> {clearing ? 'Clearing…' : `Clear all menu (${items.length} dishes)`}
         </button>

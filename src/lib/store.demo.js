@@ -117,6 +117,11 @@ export async function saveStore(data) {
   return clone(db.store)
 }
 
+export async function saveStorePart(patch) {
+  Object.assign(db.store, patch)
+  commit()
+}
+
 export async function setPaused(paused) {
   db.store.paused = !!paused
   commit()
@@ -1196,6 +1201,7 @@ const demoActive = () => demoAs() === 'owner' || !!demoTeam().find((t) => t.user
 
 export async function adminSession() {
   const as = demoAs()
+  if (as === 'manager') return { email: 'demo', isAdmin: true, role: 'owner', manager: true }
   const role = as === 'executive' ? (demoActive() ? 'executive' : '') : as === 'viewer' ? 'viewer' : as === 'out' || as.startsWith('rider') ? '' : 'owner'
   return { email: 'demo', isAdmin: role === 'owner', role }
 }

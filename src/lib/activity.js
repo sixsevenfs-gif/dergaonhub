@@ -10,7 +10,7 @@ export const AREAS = [
   ['', 'Everything'], ['orders', 'Orders'], ['catalog', 'Products & menus'], ['customers', 'Customers & help'],
   ['money', 'Money'], ['settings', 'Settings & app'], ['team', 'Team'],
 ]
-export const ROLE_LABEL = { owner: 'Owner', executive: 'Executive', rider: 'Rider', collector: 'Price collector', supplier: 'Sabzi supplier', viewer: 'Viewer' }
+export const ROLE_LABEL = { owner: 'Owner', manager: 'Manager', executive: 'Executive', rider: 'Rider', collector: 'Price collector', supplier: 'Sabzi supplier', viewer: 'Viewer' }
 
 /** One page of the log, newest first (before: the last id already shown). Null before update 072. */
 export async function activityList({ before = null, actor = null, area = '', q = '', limit = 100 } = {}) {
@@ -317,6 +317,30 @@ export function describeActivity(a, names = {}) {
     case 'admins':
       text = a.action === 'insert' ? 'Added an owner login' : 'Removed an owner login'
       break
+    // Update 150: written only for a manager.
+    case 'product_costs': {
+      link = '/admin/products'
+      const r = (v) => (v == null ? 'none' : `₹${Number(v)}`)
+      text = `Buying price of ${L}: ${r(was('cost'))} → ${r(now('cost'))}`
+      break
+    }
+    case 'pay_payments': {
+      link = '/admin/riders/pay'
+      const v = a.action === 'delete' ? was : now
+      text = `${a.action === 'delete' ? 'Undid the payment to' : 'Paid'} ${L}: ₹${Number(v('amount') ?? 0)} (${{ salary: 'salary', petrol: 'petrol', orders: 'per order money' }[v('kind')] ?? 'pay'})`
+      break
+    }
+    case 'renewals':
+      link = '/admin/books/bills'
+      text = has('last_paid') ? `Marked ${L} as paid` : `Changed the bill ${L}`
+      break
+    case 'manager_entries': {
+      link = '/admin/manager'
+      const v = a.action === 'delete' ? was : now
+      const kind = { expense: 'expense', in: 'money put in', out: 'money taken out', balance: 'balance' }[v('kind')] ?? 'line'
+      text = `${a.action === 'delete' ? 'Deleted' : 'Wrote'} in Hisaab: ${kind} ₹${Number(v('amount') ?? 0)}${a.label ? ` (${a.label})` : ''}`
+      break
+    }
     default:
       text = `${a.action === 'insert' ? 'Added' : a.action === 'delete' ? 'Deleted' : 'Changed'} ${a.entity.replaceAll('_', ' ')} ${L}`.trim()
       details = a.action === 'update' ? others() : []

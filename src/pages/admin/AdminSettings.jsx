@@ -13,6 +13,8 @@ import { fmtTime, rupee } from '../../lib/format.js'
 import { useData } from '../../lib/useData.js'
 import { CONFIG, DEMO_MODE, LEGAL } from '../../config.js'
 import OwnerLoginCard from './OwnerLoginCard.jsx'
+import ManagersCard from '../manage/ManagersCard.jsx'
+import { isManagerLogin } from '../../lib/manager.js'
 
 // Costs of one delivered order (update 034): the rider's pay with petrol, and the bag. They are taken off
 // the profit on each order and in the daily summary. Private like the evening limit.
@@ -618,7 +620,8 @@ export default function AdminSettings() {
       <h1 className="text-2xl font-black">Settings</h1>
       <SettingsForm store={store} />
       <CostsPerOrder />
-      <OwnerLoginCard />
+      {/* The owner's own login and the managers (update 149): the owner only, not a manager. */}
+      {!isManagerLogin() && <><OwnerLoginCard /><ManagersCard /></>}
       <Riders />
       {DEMO_MODE && (
         <button type="button" onClick={() => window.confirm('Reset all demo data?') && resetDemo()} className={`${lbtnDanger} w-full`}>

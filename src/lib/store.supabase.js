@@ -57,13 +57,16 @@ export async function adminSession() {
   const user = data.session?.user
   if (!user) return { email: '', isAdmin: false, role: '' }
   // Update 095: the owner may be logged in by phone OTP (that login is anonymous); team logins are email logins.
-  const isAdmin = !!check(await sb.rpc('is_admin'))
+  // Update 149: a manager has the owner's rights, but is not the owner (before 149 is_manager() doesn't exist: nobody is).
+  const [owner, mgr] = await Promise.all([sb.rpc('is_admin').then(check), sb.rpc('is_manager').then((r) => r.data === true)])
+  const manager = mgr && !owner
+  const isAdmin = !!owner || manager
   if (user.is_anonymous && !isAdmin) return { email: '', isAdmin: false, role: '' }
   // Before update 032 is_executive() doesn't exist: nobody is an executive yet.
   const isExecutive = !isAdmin && !!(await sb.rpc('is_executive')).data
   // Update 094: a Viewer sees the dashboard and changes nothing (before 094 is_viewer() doesn't exist: nobody is).
   const isViewer = !isAdmin && !isExecutive && (await sb.rpc('is_viewer')).data === true
-  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : isViewer ? 'viewer' : '' }
+  return { email: user.email, isAdmin, role: isAdmin ? 'owner' : isExecutive ? 'executive' : isViewer ? 'viewer' : '', manager }
 }
 
 /* ---------- owner login by phone OTP (update 095) ---------- */
@@ -81,19 +84,23 @@ async function ownerOtp(phone) {
   return res
 }
 
-/** Login page: send the OTP, only to the owner's number. */
+// Update 149: a manager's number (false before that update).
+const managerPhone = async (phone) => (await sb.rpc('manager_phone_ok', { p_phone: cleanPhone(phone) })).data === true
+
+/** Login page: send the OTP, only to the owner's or a manager's number. */
 export async function ownerOtpSend(phone) {
   await session()
   const ok = await sb.rpc('owner_phone_ok', { p_phone: cleanPhone(phone) })
   if (ok.error) fail(/owner_phone_ok|schema cache|does not exist/i.test(ok.error.message) ? 'Run update 095 first.' : ok.error.message)
-  if (ok.data !== true) fail('This number is not the owner\'s.')
+  if (ok.data !== true && !(await managerPhone(phone))) fail('This number can\'t open the Admin. Check the number, or ask the owner to add it.')
   return ownerOtp(phone)
 }
 
 /** Login page: check the OTP; this login becomes the owner, every other owner login stops. */
 export async function ownerOtpLogin(phone, code) {
   await verifyOtp(phone, code)
-  check(await sb.rpc('owner_otp_login', { p_phone: cleanPhone(phone) }))
+  // A manager's login never touches the owner's.
+  check(await sb.rpc((await managerPhone(phone)) ? 'manager_otp_login' : 'owner_otp_login', { p_phone: cleanPhone(phone) }))
   notify()
 }
 
@@ -212,6 +219,12 @@ export async function saveStore(data) {
   }).eq('id', 1).select().single())
   notify()
   return toStore(row)
+}
+
+/** Only these settings, nothing else of the row (the phone panel, update 149). */
+export async function saveStorePart(patch) {
+  check(await sb.from('store_settings').update({ ...patch, updated_at: now() }).eq('id', 1))
+  notify()
 }
 
 export async function setPaused(paused) {

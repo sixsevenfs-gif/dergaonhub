@@ -5,6 +5,7 @@ import { CUISINES, DAYS, DEALS, FOOD_TYPES, PAY_WHEN, waNumber } from './meta.js
 import { Area, Button, Chips, Field, Num, Section, Text, Toggle } from './ui.jsx'
 import { CoverPhotos, SinglePhoto } from './Photos.jsx'
 import RestaurantLogins from './RestaurantLogins.jsx'
+import { inPanel } from '../../../../lib/manager.js'
 
 const QUICK_MINUTES = ['10', '15', '20', '30', '45']
 
@@ -277,9 +278,10 @@ export default function DetailsTab({ r, patch, toast, autoFocus, onDeleted }) {
         <Toggle checked={!!r.sticker_given} onChange={(v) => patch('sticker_given', v)} label="Jholzo sticker given" hint="Stuck on their door or counter." />
       </Section>
 
-      <Button variant="danger" className="w-full" busy={deleting} onClick={remove}>
+      {/* A manager switches a restaurant off, never deletes it (update 149). */}
+      {!inPanel() && <Button variant="danger" className="w-full" busy={deleting} onClick={remove}>
         <Trash2 size={16} /> Delete restaurant
-      </Button>
+      </Button>}
     </>
   )
 }

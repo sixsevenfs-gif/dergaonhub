@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { quickFetch } from './quickFetch.js'
 
 // Keys come from the .env file (never pushed to GitHub). See .env.example.
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -8,7 +9,7 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 // transaction" becomes a plain sentence wherever a page shows the error.
 const VIEW_ONLY = 'Only the owner can change this.'
 async function viewOnlyFetch(input, init) {
-  const res = await fetch(input, init)
+  const res = await quickFetch(input, init)
   if (res.ok || res.status < 400) return res
   try {
     const text = await res.clone().text()

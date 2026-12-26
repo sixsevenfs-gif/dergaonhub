@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { openFullAdmin } from './lib/adminMode.js'
+import { setPhoneView } from './lib/manager.js'
+import OwnerView from './pages/manage/OwnerView.jsx'
 import { recordVisit } from './lib/store.js'
 import CartProvider from './lib/CartProvider.jsx'
 
@@ -151,7 +153,16 @@ export default function App() {
         {/* The full admin: everything, in this tab (lib/adminMode.js). /admin alone leaves some pages out. */}
         <Route path="/admintc/*" element={<FullAdmin />} />
 
+        {/* The same admin made for a phone (update 149): the manager's, and the owner's when opened from here. */}
+        <Route path="/manage/*" element={<PhoneAdmin />} />
+
         <Route path="/admin" element={<AdminArea />}>
+          {/* The phone panel's own pages (pages/manage/ManageShell.jsx shows them; elsewhere they open the Admin). */}
+          {['board', 'shops', 'more', 'guide', 'hisaab'].map((p) => <Route key={p} path={p} element={<Navigate to="/admin" replace />} />)}
+          <Route path="dashboard" element={<AdminHome />} />
+          <Route path="products-full" element={<AdminProducts />} />
+          {/* What the manager does and earns, for the owner (update 150). */}
+          <Route path="manager" element={<OwnerOnly><OwnerView /></OwnerOnly>} />
           <Route index element={<AdminHome />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="orders/:orderId" element={<AdminOrderDetail />} />
@@ -229,6 +240,13 @@ export default function App() {
       </Routes>
     </CartProvider>
   )
+}
+
+// /manage and /manage/<page>: mark this tab for the phone panel, then open that admin page.
+function PhoneAdmin() {
+  const { '*': rest } = useParams()
+  setPhoneView(true)
+  return <Navigate to={`/admin${rest ? `/${rest}` : ''}`} replace />
 }
 
 // /admintc and /admintc/<page>: mark this tab for the full admin, then open that admin page.

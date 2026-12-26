@@ -15,7 +15,7 @@ const splash = document.getElementById('splash')
 if (splash) {
   const painted = performance.getEntriesByType('paint').find((p) => p.name === 'first-contentful-paint')?.startTime
   const shown = painted === undefined ? 0 : performance.now() - painted
-  const wait = /^\/(admin|partner)/.test(window.location.pathname) ? 0 : Math.max(0, SPLASH_MS - shown)
+  const wait = /^\/(admin|partner|manage)/.test(window.location.pathname) ? 0 : Math.max(0, SPLASH_MS - shown)
   setTimeout(() => {
     splash.classList.add('sp-hide')
     setTimeout(() => splash.remove(), 500)
