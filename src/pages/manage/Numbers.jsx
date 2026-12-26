@@ -36,10 +36,9 @@ export default function Numbers() {
   const { data, error, refresh } = useData(() => deskNumbers(from, to), [from, to])
   useAutoRefresh(refresh, 60_000)
   const f = data?.food, g = data?.grocery
-  // What is left of the sales, and the part of it the named lines do not cover (drinks, packing, GST; express, gifts).
-  const fLeft = f && n(f.sales) - n(f.cost), gLeft = g && n(g.sales) - n(g.cost)
+  // What is left of the food sales, and the part of it the named lines do not cover (drinks, packing, GST).
+  const fLeft = f && n(f.sales) - n(f.cost)
   const fRest = f && Math.round((fLeft - n(f.markup) - n(f.delivery) - n(f.platform)) * 100) / 100
-  const gNoPrice = g && Math.round((n(g.items) - n(g.cost) - n(g.margin)) * 100) / 100
   return (
     <section className="space-y-3">
       <DayPicker value={key} onChange={setKey} day={day} setDay={setDay} />
@@ -57,11 +56,9 @@ export default function Numbers() {
             ['Markup on dishes', f.markup, 'in'], ['Delivery charge', f.delivery, 'in'], ['Platform fee', f.platform, 'in'], fRest !== 0 && ['Drinks, packing and GST', fRest, 'in'],
           ]} foot="Rider pay and other costs are not taken off here." />
           <Lines title="Grocery money" icon={ShoppingBasket} color="text-[#1f6b3a]" rows={[
-            ['Sales (delivered)', g.sales, 'b'], ['Goods cost you', -n(g.cost)], ['Left with you', gLeft, 'b'],
-            ['Margin on goods', g.margin, 'in'], ['Delivery charge', g.delivery, 'in'], ['Packaging charge', g.packaging, 'in'],
+            ['Sales (delivered)', g.sales, 'b'], ['Items', g.items, 'in'], ['Delivery charge', g.delivery, 'in'], ['Packaging charge', g.packaging, 'in'],
             n(g.extra) !== 0 && ['Express and gift packing', g.extra, 'in'], n(g.jholzo_money) !== 0 && ['Jholzo Money used', -n(g.jholzo_money), 'in'],
-            n(g.no_cost) > 0 && [`${g.no_cost} item${n(g.no_cost) > 1 ? 's' : ''} with no buying price`, gNoPrice, 'in'],
-          ]} foot={n(g.no_cost) > 0 ? 'Take the cost of the items with no buying price off yourself, or write their price in Grocery.' : 'Rider pay and other costs are not taken off here.'} />
+          ]} foot="What the goods cost is not taken off: work out this profit yourself." />
         </>
       )}
     </section>

@@ -83,7 +83,6 @@ function Order({ o, kind }) {
   const [word, look] = LOOK[o.state]
   const phone = String(o.phone ?? '').replace(/\D/g, '').slice(-10)
   const cost = o.cost == null ? null : Number(o.cost)
-  const noPrice = kind === 'grocery' ? o.items.filter((i) => i.cost == null).length : 0
   return (
     <article className={`${box} overflow-hidden`}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-start gap-3 px-4 py-3 text-left">
@@ -104,8 +103,7 @@ function Order({ o, kind }) {
           <Block title="Bill">
             {o.charges.filter(([, v], n) => n === 0 || Number(v)).map(([k, v]) => <Row key={k} a={k} b={Number(v) < 0 ? `−${rupee(-v)}` : rupee(v)} />)}
             <Row a={`Customer pays (${o.pay === 'cash' ? 'cash' : 'UPI'})`} b={rupee(o.total)} bold />
-            {cost !== null && <Row a={kind === 'food' ? 'Restaurant gets' : 'Goods cost you'} b={`−${rupee(cost)}`} />}
-            {noPrice > 0 && <p className="text-[13px] text-amber-900">{noPrice} item{noPrice > 1 ? 's have' : ' has'} no buying price.</p>}
+            {kind === 'food' && o.state !== 'cancelled' && cost !== null && <><Row a="Restaurant gets" b={`−${rupee(cost)}`} /><Row a="Left with you" b={rupee(o.total - cost)} bold /></>}
           </Block>
           {o.steps.length > 0 && <Block title="What happened"><ol>{o.steps.map((s, n) => <li key={n} className="flex gap-3 py-0.5"><time className="w-[68px] shrink-0 tabular-nums text-neutral-700">{fmtClock(s.at)}</time><span>{stepText(s)}</span></li>)}</ol></Block>}
           <Block title="Customer"><p>{o.name}, {o.address}{o.km != null && ` · ${o.km} km`}</p>{o.note && <p>Note: “{o.note}”</p>}{o.rider && <p>Rider: {o.rider}</p>}</Block>

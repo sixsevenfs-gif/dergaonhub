@@ -19,6 +19,8 @@ export function periodDays(key, start) {
   const t = dateStr()
   return key === 'today' ? [t, t] : key === 'yesterday' ? [addDays(t, -1), addDays(t, -1)] : key === 'week' ? [addDays(t, -6), t] : key === 'month' ? [`${t.slice(0, 7)}-01`, t] : [start && start > addDays(t, -365) ? start : addDays(t, -365), t]
 }
+/** Food: what the customers paid, less what the restaurants get. */
+export const foodLeft = (d) => Number(d.food.sales) - Number(d.food.cost)
 const KINDS = {
   profit: ['Write the profit', 'What you earned on a day. It adds to the company balance.', 'Note (optional)', 'Profit', TrendingUp],
   expense: ['Write an expense', 'Bags, petrol, SMS, server, advertising, salary', 'What was it for?', 'Expense', Receipt],
@@ -28,8 +30,8 @@ const KINDS = {
 }
 
 // The manager's own books, from zero (updates 150, 151). The manager writes the profit, the expenses and the money put in or
-// taken out; those make the balance (an expense from the own pocket does not touch it). What the orders earned is counted by itself and only shown, to help with that. The
-// owner sees the same page in Admin → Manager.
+// taken out; those make the balance (an expense from the own pocket does not touch it). What is left of the food orders after the restaurants is shown to help with that (the
+// owner's wish, 2026-12-26: no rider or petrol taken off, and the profit of groceries is the manager's own sum). The owner sees the same page in Admin → Manager.
 export default function Hisaab() {
   const [period, setPeriod] = useState('today')
   const [start, setStart] = useState(null)
@@ -50,7 +52,8 @@ export default function Hisaab() {
     )
   }
   const food = data.days.map((d) => d.food), grocery = data.days.map((d) => d.grocery)
-  const orderProfit = sum(food, (p) => p.profit) + sum(grocery, (p) => p.profit)
+  const left = sum(data.days, foodLeft)
+  const foodOrders = data.orders.filter((o) => o.kind === 'food')
   const spent = sum(data.days, (d) => d.expenses), written = sum(data.days, (d) => d.written), own = sum(data.days, (d) => d.own)
   // Where the money went: the same name is one line.
   const went = Object.values(data.entries.filter((e) => e.kind === 'expense').reduce((m, e) => { const k = e.title.trim().toLowerCase(); m[k] ??= { name: e.title.trim(), all: 0, own: 0 }; m[k].all += Number(e.amount); if (e.own) m[k].own += Number(e.amount); return m }, {})).sort((a, b) => b.all - a.all)
@@ -100,17 +103,14 @@ export default function Hisaab() {
               <Row a="Spent from your own pocket" b={rupee(own)} />
             </div>
           )}
-          <p className="mt-3 text-[14px] text-neutral-700">For help: the orders earned about</p>
-          <p className={`text-[26px] font-bold leading-tight tabular-nums ${tone(orderProfit)}`}>{money(orderProfit)}</p>
-          <p className="text-[13px] text-neutral-700">Counted by itself, after the restaurant or goods and the rider. It is not in the balance.</p>
+          <p className="mt-3 text-[14px] text-neutral-700">Left from food, after the restaurants</p>
+          <p className={`text-[26px] font-bold leading-tight tabular-nums ${tone(left)}`}>{money(left)}</p>
+          <p className="text-[13px] text-neutral-700">Rider pay and petrol are not taken off. It is not in the balance until you write it.</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <Part icon={UtensilsCrossed} color="text-[#d0211c]" name="Food" list={food} />
+            <Part icon={UtensilsCrossed} color="text-[#d0211c]" name="Food" list={food} food />
             <Part icon={ShoppingBasket} color="text-[#1f6b3a]" name="Grocery" list={grocery} />
           </div>
         </div>
-        {data.no_cost_products > 0 && sum(data.orders, (o) => o.no_cost) > 0 && (
-          <Link to="/admin/products" className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-[14px] text-amber-900"><span><b>Some groceries have no buying price,</b> so nothing is counted as earned on them. Write the prices in Products.</span><ChevronRight size={18} className="shrink-0" /></Link>
-        )}
       </section>
 
       {went.length > 0 && (
@@ -127,11 +127,10 @@ export default function Hisaab() {
           <Title>Day by day</Title>
           <ul className={`${box} divide-y divide-black/5`}>
             {data.days.map((d) => {
-              const p = Number(d.food.profit) + Number(d.grocery.profit)
               return (
                 <li key={d.day} className="flex items-center justify-between gap-3 px-4 py-3">
                   <span><b className="block text-[15px]">{dayShort(d.day)}</b><span className="text-[13px] text-neutral-700">Food {d.food.delivered} · Grocery {d.grocery.delivered}{Number(d.expenses) > 0 && ` · spent ${rupee(d.expenses)}`}</span></span>
-                  <span className="text-right"><b className={`block text-[16px] tabular-nums ${Number(d.written) ? 'text-emerald-800' : 'text-neutral-600'}`}>{Number(d.written) ? `Wrote ${rupee(d.written)}` : 'Not written'}</b><span className="text-[13px] text-neutral-700">orders about {money(p)}</span></span>
+                  <span className="text-right"><b className={`block text-[16px] tabular-nums ${Number(d.written) ? 'text-emerald-800' : 'text-neutral-600'}`}>{Number(d.written) ? `Wrote ${rupee(d.written)}` : 'Not written'}</b><span className="text-[13px] text-neutral-700">food left {money(foodLeft(d))}</span></span>
                 </li>
               )
             })}
@@ -139,12 +138,12 @@ export default function Hisaab() {
         </section>
       )}
 
-      {data.orders.length > 0 ? (
+      {foodOrders.length > 0 ? (
         <section className="space-y-2">
-          <Title right={<span className="text-[14px] text-neutral-700">{data.orders.length}</span>}>Profit of each order</Title>
-          <OrderList orders={data.orders} />
+          <Title right={<span className="text-[14px] text-neutral-700">{foodOrders.length}</span>}>Each food order</Title>
+          <OrderList orders={foodOrders} />
         </section>
-      ) : period !== 'all' && <p className={`${box} p-6 text-center text-[15px] text-neutral-700`}>No delivered orders {period === 'today' ? 'yet today' : 'on these days'}.</p>}
+      ) : period !== 'all' && <p className={`${box} p-6 text-center text-[15px] text-neutral-700`}>No food delivered {period === 'today' ? 'yet today' : 'on these days'}.</p>}
 
       {data.entries.length > 0 && (
         <section className="space-y-2">
@@ -157,17 +156,16 @@ export default function Hisaab() {
   )
 }
 
-function Part({ icon: Icon, color, name, list }) {
+function Part({ icon: Icon, color, name, list, food }) {
+  const sales = sum(list, (p) => p.sales), cost = sum(list, (p) => p.cost)
+  const rows = [['Orders came', sum(list, (p) => p.came)], ['Delivered', sum(list, (p) => p.delivered)], ['Cancelled', sum(list, (p) => p.cancelled)],
+    ...(food ? [['Sold for', rupee(sales)], ['Restaurants', `−${rupee(cost)}`]] : [])]
   return (
     <div className="rounded-2xl bg-[#f4f6f4] p-3">
       <p className="flex items-center gap-1.5 text-[15px] font-bold"><Icon size={16} className={color} /> {name}</p>
-      <p className={`mt-1 text-[22px] font-bold leading-tight tabular-nums ${tone(sum(list, (p) => p.profit))}`}>{money(sum(list, (p) => p.profit))}</p>
-      <dl className="mt-1 text-[13px] text-neutral-700">
-        <div className="flex justify-between"><dt>Orders came</dt><dd>{sum(list, (p) => p.came)}</dd></div>
-        <div className="flex justify-between"><dt>Delivered</dt><dd>{sum(list, (p) => p.delivered)}</dd></div>
-        <div className="flex justify-between"><dt>Cancelled</dt><dd>{sum(list, (p) => p.cancelled)}</dd></div>
-        <div className="flex justify-between"><dt>Sales</dt><dd>{rupee(sum(list, (p) => p.sales))}</dd></div>
-      </dl>
+      <p className={`mt-1 text-[22px] font-bold leading-tight tabular-nums ${food ? tone(sales - cost) : ''}`}>{food ? money(sales - cost) : rupee(sales)}</p>
+      <p className="text-[13px] font-semibold text-neutral-700">{food ? 'left' : 'sold for'}</p>
+      <dl className="mt-1 text-[13px] text-neutral-700">{rows.map(([k, v]) => <div key={k} className="flex justify-between"><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </div>
   )
 }
@@ -180,22 +178,20 @@ function OrderList({ orders }) {
     <>
       <ul className={`${box} divide-y divide-black/5`}>
         {orders.slice(0, many).map((o) => {
-          const on = open === o.id, food = o.kind === 'food'
+          const on = open === o.id, keep = Number(o.total) - Number(o.cost)
           return (
             <li key={o.id}>
               <button type="button" onClick={() => setOpen(on ? '' : o.id)} aria-expanded={on} className="flex min-h-16 w-full items-center gap-3 px-4 py-2 text-left">
                 <span className="min-w-0 flex-1"><b className="block truncate text-[15px]">{o.no} · {o.place}</b><span className="block truncate text-[13px] text-neutral-700">{dayShort(o.day)}, {fmtClock(o.at)} · {o.name}</span></span>
-                <b className={`shrink-0 text-[17px] tabular-nums ${tone(o.profit)}`}>{money(o.profit)}</b>
+                <b className={`shrink-0 text-[17px] tabular-nums ${tone(keep)}`}>{money(keep)}</b>
                 <ChevronDown size={17} className={`shrink-0 text-neutral-500 ${on ? 'rotate-180' : ''}`} />
               </button>
               {on && (
                 <div className="space-y-1 bg-[#f4f6f4] px-4 py-3 text-[14px] tabular-nums">
                   <Row a={o.status === 'cancelled' ? 'Cancelled: customer paid' : 'Customer paid'} b={rupee(o.total)} />
-                  <Row a={food ? 'Restaurant gets' : 'Groceries cost you'} b={`−${rupee(o.cost)}`} />
-                  {Number(o.rider) > 0 && <Row a="Rider and petrol" b={`−${rupee(o.rider)}`} />}
-                  <div className="border-t border-black/10 pt-1 font-bold"><Row a={Number(o.profit) < 0 ? 'Loss' : 'You earn'} b={money(o.profit)} /></div>
-                  {o.no_cost > 0 && <p className="text-[13px] text-amber-900">{o.no_cost} item{o.no_cost > 1 ? 's have' : ' has'} no buying price: counted as earning nothing.</p>}
-                  <Link to={food ? `/admin/food/orders/${o.id}` : `/admin/orders/${o.id}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#1f6b3a]">Open the order <ChevronRight size={16} /></Link>
+                  <Row a="Restaurant gets" b={`−${rupee(o.cost)}`} />
+                  <div className="border-t border-black/10 pt-1 font-bold"><Row a={keep < 0 ? 'Loss' : 'Left with you'} b={money(keep)} /></div>
+                  <Link to={`/admin/food/orders/${o.id}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#1f6b3a]">Open the order <ChevronRight size={16} /></Link>
                 </div>
               )}
             </li>
@@ -227,10 +223,10 @@ function Write({ kind, start, onClose, done }) {
   const [title, text, ask, label] = KINDS[kind]
   const [v, setV] = useState({ amount: '', title: '', day: dateStr(), own: false })
   const { busy, error, run } = useRun()
-  // Profit: what the orders of the chosen day earned, and whether that day is already written.
+  // Profit: what was left of the food orders of the chosen day, and whether that day is already written.
   const { data: that } = useData(() => (kind === 'profit' && v.day ? managerHisaab(v.day, v.day).catch(() => null) : Promise.resolve(null)), [kind, v.day])
   const d = that?.days?.[0]
-  const about = d ? Math.round(Number(d.food.profit) + Number(d.grocery.profit)) : 0
+  const about = d ? Math.round(foodLeft(d)) : 0
   const save = async () => {
     // Not sent twice: it would count twice.
     const ok = await run(() => addManagerEntry({ kind, ...v }), { once: true })
@@ -254,7 +250,8 @@ function Write({ kind, start, onClose, done }) {
         {kind === 'profit' && d && (
           <div className="rounded-2xl bg-emerald-50 p-4 text-[14px]">
             {Number(d.written) > 0 && <p className="mb-2 font-semibold text-red-700">{rupee(d.written)} is already written for this day. This one adds to it.</p>}
-            <p>The orders of this day earned about <b>{money(about)}</b>: food {money(d.food.profit)}, grocery {money(d.grocery.profit)}.</p>
+            <p>Food: sold for {rupee(d.food.sales)}, restaurants {rupee(d.food.cost)}, <b>left {money(foodLeft(d))}</b>.</p>
+            <p className="mt-1">Grocery: sold for {rupee(d.grocery.sales)}. Its profit is yours to work out and add.</p>
             {about > 0 && <button type="button" onClick={() => setV({ ...v, amount: String(about) })} className={`${small} mt-2 px-4`}>Use {rupee(about)}</button>}
           </div>
         )}

@@ -14,7 +14,7 @@ const TROUBLE = [
   ['A restaurant is closed or a dish is finished', <>{go('/admin/shops', 'Restaurants')}: turn the place off for today, or open its Menu and switch the dish off. If an order came already, call the customer first, then cancel it.</>],
   ['An order is very late', <>Call the rider, then the customer. To say sorry with money, use {go('/admin/money', 'Jholzo Money')}.</>],
   ['Heavy rain, or too many orders', <>On {go('/admin', 'Home')}, turn on the rain message. If it is still too much, turn off Food or Grocery for a while.</>],
-  ['How much did I earn', <>{go('/admin', 'Home')} shows the orders, markup, delivery and packaging charges of any day. {go('/admin/hisaab', 'Hisaab')} → “Write the profit” suggests an amount for the day; you decide what to write.</>],
+  ['How much did I earn', <>{go('/admin', 'Home')} shows the orders, markup, delivery and packaging charges of any day. {go('/admin/hisaab', 'Hisaab')} → “Write the profit” shows what was left from food that day. Work out the grocery profit yourself, then write the total.</>],
   ['Home says “Payments to make”', <>Talk to the owner once, pay it, then tap Open → “It is paid”. If Supabase is not paid, the whole app stops. All dates are in {go('/admin/books/bills', 'Bills to pay')}.</>],
   ['Customers do not get the login SMS', <>The SMS balance (MSG91) is over. Recharge it, then in {go('/admin/settings', 'Settings')} type the new count, save, and turn Login SMS on.</>],
   ['A price is wrong or the shop’s price went up', <>{go('/admin/products', 'Products')}: tap the item, write what you buy and sell it at. You see what you earn before you save.</>],

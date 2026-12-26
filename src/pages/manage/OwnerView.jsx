@@ -9,7 +9,7 @@ import { managerActivity, managerHisaab, managerReport, setManagerStart } from '
 import { dayShort, dayText } from '../../lib/books.js'
 import { addDays, dateStr, fmtClock, rupee, timeAgo } from '../../lib/format.js'
 import { toWa, waLink } from '../../lib/whatsapp.js'
-import Hisaab from './Hisaab.jsx'
+import Hisaab, { foodLeft } from './Hisaab.jsx'
 import History from './History.jsx'
 import Numbers from './Numbers.jsx'
 import Notes from './Notes.jsx'
@@ -120,7 +120,7 @@ function Totals({ rep, book }) {
   const both = (k) => sum(days, (d) => Number(d.food[k]) + Number(d.grocery[k]))
   const cells = [
     ['Orders came', sum(rep.days, (d) => d.came)], ['Cancelled', sum(rep.days, (d) => d.cancelled)],
-    ...(book?.started ? [['Delivered', both('delivered')], ['Sales', rupee(both('sales'))], ['Orders earned about', money(sum(days, (d) => Number(d.food.profit) + Number(d.grocery.profit)))], ['Profit they wrote', rupee(sum(days, (d) => d.written))], ['Expenses', rupee(sum(days, (d) => d.expenses))], ['Balance now', money(book.balance)]] : []),
+    ...(book?.started ? [['Delivered', both('delivered')], ['Sales', rupee(both('sales'))], ['Left from food', money(sum(days, foodLeft))], ['Profit they wrote', rupee(sum(days, (d) => d.written))], ['Expenses', rupee(sum(days, (d) => d.expenses))], ['Balance now', money(book.balance)]] : []),
   ]
   return (
     <dl className={`${box} grid grid-cols-2 gap-px overflow-hidden bg-black/5 sm:grid-cols-4`}>
@@ -130,7 +130,7 @@ function Totals({ rep, book }) {
 }
 
 function Days({ rep, book, open }) {
-  const profit = Object.fromEntries((book?.days ?? []).map((d) => [d.day, Number(d.food.profit) + Number(d.grocery.profit)]))
+  const profit = Object.fromEntries((book?.days ?? []).map((d) => [d.day, foodLeft(d)]))
   const wrote = Object.fromEntries((book?.days ?? []).map((d) => [d.day, Number(d.written)]))
   return (
     <section className="space-y-2">
@@ -147,7 +147,7 @@ function Days({ rep, book, open }) {
                   <span className={`block ${d.first_seen ? '' : 'font-semibold text-red-700'}`}>{d.first_seen ? `In the panel ${fmtClock(d.first_seen)} to ${fmtClock(d.last_seen)}${hours(Number(d.minutes)) && `, ${hours(Number(d.minutes))}`}` : 'Did not open the panel'}</span>
                   {bad.length > 0 && <span className="block font-semibold text-red-700">{bad.join(' · ')}</span>}
                 </span>
-                {profit[d.day] !== undefined && <span className="shrink-0 text-right text-[13px] text-neutral-700"><b className={`block text-[17px] tabular-nums ${profit[d.day] < 0 ? 'text-red-700' : 'text-emerald-800'}`}>{money(profit[d.day])}</b>{wrote[d.day] ? `wrote ${rupee(wrote[d.day])}` : 'not written'}</span>}
+                {profit[d.day] !== undefined && <span className="shrink-0 text-right text-[13px] text-neutral-700"><b className={`block text-[17px] tabular-nums ${profit[d.day] < 0 ? 'text-red-700' : 'text-emerald-800'}`}>{money(profit[d.day])}</b>left from food<br />{wrote[d.day] ? `wrote ${rupee(wrote[d.day])}` : 'profit not written'}</span>}
                 <ChevronRight size={18} className="shrink-0 text-neutral-400" />
               </button>
             </li>
