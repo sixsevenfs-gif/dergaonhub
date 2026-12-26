@@ -158,7 +158,7 @@ export default function App() {
 
         <Route path="/admin" element={<AdminArea />}>
           {/* The phone panel's own pages (pages/manage/ManageShell.jsx shows them; elsewhere they open the Admin). */}
-          {['board', 'shops', 'more', 'guide', 'hisaab'].map((p) => <Route key={p} path={p} element={<Navigate to="/admin" replace />} />)}
+          {['board', 'shops', 'more', 'guide', 'hisaab', 'history', 'notes'].map((p) => <Route key={p} path={p} element={<Navigate to="/admin" replace />} />)}
           <Route path="dashboard" element={<AdminHome />} />
           <Route path="products-full" element={<AdminProducts />} />
           {/* What the manager does and earns, for the owner (update 150). */}

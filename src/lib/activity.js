@@ -337,7 +337,7 @@ export function describeActivity(a, names = {}) {
     case 'manager_entries': {
       link = '/admin/manager'
       const v = a.action === 'delete' ? was : now
-      const kind = { expense: 'expense', in: 'money put in', out: 'money taken out', balance: 'balance' }[v('kind')] ?? 'line'
+      const kind = { profit: 'profit', expense: 'expense', in: 'money put in', out: 'money taken out', balance: 'balance' }[v('kind')] ?? 'line'
       text = `${a.action === 'delete' ? 'Deleted' : 'Wrote'} in Hisaab: ${kind} ₹${Number(v('amount') ?? 0)}${a.label ? ` (${a.label})` : ''}`
       break
     }

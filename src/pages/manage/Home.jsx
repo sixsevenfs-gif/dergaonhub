@@ -2,17 +2,16 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, CloudRain, ShoppingBasket, UtensilsCrossed } from 'lucide-react'
 import { adminListOrders, adminStats, getStore, saveStorePart, setPaused } from '../../lib/store.js'
-import { foodSales } from '../../lib/foodAdmin.js'
 import { rainNotice, saveRain } from '../../lib/appAdmin.js'
 import { supportCounts } from '../../lib/support.js'
 import { foodIsOn, setFoodOn } from '../../lib/manager.js'
-import { managerHisaab } from '../../lib/managerBook.js'
 import { useData } from '../../lib/useData.js'
 import { useAutoRefresh } from '../../lib/useAutoRefresh.js'
-import { dateStr, fmtTime, rupee } from '../../lib/format.js'
+import { dateStr, fmtTime } from '../../lib/format.js'
 import PaymentCheck from '../admin/PaymentCheck.jsx'
 import { RefundsCard } from '../admin/Refunds.jsx'
 import Bills from './Bills.jsx'
+import Numbers from './Numbers.jsx'
 import { useManage } from './context.js'
 import { ErrorNote, Sheet, Switch, Title, box, green, input, plain, red, toast, useRun } from './bits.jsx'
 
@@ -22,20 +21,13 @@ export default function ManageHome() {
   const today = dateStr()
   const { data: store, refresh: refreshStore } = useData(getStore)
   const { data: stats, refresh: refreshStats } = useData(adminStats)
-  const { data: food, refresh: refreshFood } = useData(() => foodSales(today, today).catch(() => null), [today])
   const { data: help, refresh: refreshHelp } = useData(supportCounts)
-  const { data: book, refresh: refreshBook } = useData(() => managerHisaab(today, today).catch(() => null), [today])
   // Unpaid "Pay now" orders wait for someone to look in the bank app.
   const { data: recent = [], refresh: refreshRecent } = useData(() => adminListOrders({ since: today }), [today])
-  useAutoRefresh(() => { refreshStore(); refreshStats(); refreshFood(); refreshHelp(); refreshRecent(); refreshBook() }, 60_000)
+  useAutoRefresh(() => { refreshStore(); refreshStats(); refreshHelp(); refreshRecent() }, 60_000)
 
   const alone = (orders ?? []).filter((o) => o.alone).length
-  const open = (orders ?? []).filter((o) => o.group === 'todo' || o.group === 'running').length
   const toCheck = recent.filter((o) => o.payment_method === 'upi_now' && o.status !== 'cancelled' && ['awaiting', 'verifying', 'failed'].includes(o.payment_status))
-  const groceryDone = (orders ?? []).filter((o) => o.kind === 'grocery' && o.group === 'done')
-  const groceryMoney = groceryDone.reduce((n, o) => n + o.total, 0)
-  const foodMoney = Number(food?.sales) || 0
-  const foodDone = Number(food?.delivered) || 0
 
   const todo = [
     alone > 0 && ['/admin/board', `${alone} order${alone > 1 ? 's have' : ' has'} no rider yet`, true],
@@ -80,27 +72,9 @@ export default function ManageHome() {
       )}
       <RefundsCard />
 
-      <section className="space-y-2">
-        <Title right={<Link to="/admin/hisaab" className="min-h-11 content-center text-[14px] font-semibold text-[#1f6b3a]">Open Hisaab</Link>}>Today</Title>
-        <div className={`${box} p-4`}>
-          <div className="flex items-end justify-between">
-            <div>
-              <p className="text-[14px] text-neutral-600">Sales delivered</p>
-              <p className="text-[34px] font-bold leading-none tabular-nums">{rupee(foodMoney + groceryMoney)}</p>
-            </div>
-            <Link to="/admin/board" className="text-right">
-              <p className="text-[14px] text-neutral-600">Open now</p>
-              <p className={`text-[34px] font-bold leading-none tabular-nums ${open ? 'text-[#d0211c]' : ''}`}>{open}</p>
-            </Link>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-black/5 pt-3 text-[15px]">
-            <p className="flex items-center gap-2"><UtensilsCrossed size={17} className="text-[#d0211c]" /><span><b>{rupee(foodMoney)}</b><span className="block text-[13px] text-neutral-600">Food · {foodDone} delivered</span></span></p>
-            <p className="flex items-center gap-2"><ShoppingBasket size={17} className="text-[#1f6b3a]" /><span><b>{rupee(groceryMoney)}</b><span className="block text-[13px] text-neutral-600">Grocery · {groceryDone.length} delivered</span></span></p>
-          </div>
-        </div>
-        {book?.started && book.days[0] && (
-          <Link to="/admin/hisaab" className={`${box} flex min-h-16 items-center justify-between gap-3 px-4`}><span className="text-[16px] font-bold">Today's profit</span><b className="text-[24px] tabular-nums text-emerald-800">{rupee(Number(book.days[0].food.profit) + Number(book.days[0].grocery.profit) - Number(book.days[0].expenses))}</b></Link>
-        )}
+      <section className="space-y-3">
+        <Title right={<Link to="/admin/history" className="min-h-11 content-center text-[14px] font-semibold text-[#1f6b3a]">Order history</Link>}>Orders</Title>
+        <Numbers />
         <div className="grid grid-cols-2 gap-2">
           <Link to="/admin/summary" className={plain}>Cash and riders</Link>
           <Link to="/admin/food/payouts" className={plain}>Pay restaurants</Link>

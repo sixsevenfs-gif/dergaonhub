@@ -53,6 +53,7 @@ export default function Board() {
       <ul className="space-y-3">
         {list.map((o) => <Card key={o.key} o={o} rider={nameOf(o)} team={team} store={store} place={(places ?? []).find((p) => p.id === o.restaurantId)} done={refresh} />)}
       </ul>
+      <Link to="/admin/history" className={plain}>Order history: every day, every order</Link>
     </div>
   )
 }

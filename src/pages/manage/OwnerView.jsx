@@ -10,12 +10,15 @@ import { dayShort, dayText } from '../../lib/books.js'
 import { addDays, dateStr, fmtClock, rupee, timeAgo } from '../../lib/format.js'
 import { toWa, waLink } from '../../lib/whatsapp.js'
 import Hisaab from './Hisaab.jsx'
+import History from './History.jsx'
+import Numbers from './Numbers.jsx'
+import Notes from './Notes.jsx'
 import { ErrorNote, box, green, input, plain, small, useRun } from './bits.jsx'
 
 const money = (n) => (Number(n) < 0 ? `−${rupee(-n)}` : rupee(n))
 const sum = (list, f) => list.reduce((n, x) => n + Number(f(x) || 0), 0)
 const hours = (m) => (m < 1 ? '' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`)
-const TABS = [['all', 'Overview'], ['did', 'What they did'], ['hisaab', 'Hisaab']]
+const TABS = [['all', 'Overview'], ['did', 'What they did'], ['orders', 'Orders'], ['hisaab', 'Hisaab'], ['notes', 'Notes']]
 const RANGES = [[0, 'Today'], [6, '7 days'], [29, '30 days']]
 
 // The owner's Admin → Manager (updates 149, 150): how the manager is running Jholzo, everything they changed and when,
@@ -35,7 +38,7 @@ export default function OwnerView() {
   return (
     <div className="space-y-5">
       <Who list={rep.managers} />
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-black/[0.06] p-1" role="tablist">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-black/[0.06] p-1 sm:grid-cols-5" role="tablist">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setDay('') }} className={`min-h-11 rounded-xl text-[14px] font-bold ${tab === k ? 'bg-[#fff] shadow' : 'text-neutral-600'}`}>{label}</button>)}
       </div>
       {tab === 'all' && (
@@ -50,7 +53,9 @@ export default function OwnerView() {
         </>
       )}
       {tab === 'did' && <Did day={day} setDay={setDay} />}
+      {tab === 'orders' && <><Numbers /><History /></>}
       {tab === 'hisaab' && <Hisaab />}
+      {tab === 'notes' && <Notes />}
     </div>
   )
 }
@@ -115,7 +120,7 @@ function Totals({ rep, book }) {
   const both = (k) => sum(days, (d) => Number(d.food[k]) + Number(d.grocery[k]))
   const cells = [
     ['Orders came', sum(rep.days, (d) => d.came)], ['Cancelled', sum(rep.days, (d) => d.cancelled)],
-    ...(book?.started ? [['Delivered', both('delivered')], ['Sales', rupee(both('sales'))], ['Food profit', money(sum(days, (d) => d.food.profit))], ['Grocery profit', money(sum(days, (d) => d.grocery.profit))], ['Expenses', rupee(sum(days, (d) => d.expenses))], ['Balance now', money(book.balance)]] : []),
+    ...(book?.started ? [['Delivered', both('delivered')], ['Sales', rupee(both('sales'))], ['Orders earned about', money(sum(days, (d) => Number(d.food.profit) + Number(d.grocery.profit)))], ['Profit they wrote', rupee(sum(days, (d) => d.written))], ['Expenses', rupee(sum(days, (d) => d.expenses))], ['Balance now', money(book.balance)]] : []),
   ]
   return (
     <dl className={`${box} grid grid-cols-2 gap-px overflow-hidden bg-black/5 sm:grid-cols-4`}>
@@ -125,7 +130,8 @@ function Totals({ rep, book }) {
 }
 
 function Days({ rep, book, open }) {
-  const profit = Object.fromEntries((book?.days ?? []).map((d) => [d.day, Number(d.food.profit) + Number(d.grocery.profit) - Number(d.expenses)]))
+  const profit = Object.fromEntries((book?.days ?? []).map((d) => [d.day, Number(d.food.profit) + Number(d.grocery.profit)]))
+  const wrote = Object.fromEntries((book?.days ?? []).map((d) => [d.day, Number(d.written)]))
   return (
     <section className="space-y-2">
       <h2 className="px-1 text-[17px] font-bold">Day by day</h2>
@@ -141,7 +147,7 @@ function Days({ rep, book, open }) {
                   <span className={`block ${d.first_seen ? '' : 'font-semibold text-red-700'}`}>{d.first_seen ? `In the panel ${fmtClock(d.first_seen)} to ${fmtClock(d.last_seen)}${hours(Number(d.minutes)) && `, ${hours(Number(d.minutes))}`}` : 'Did not open the panel'}</span>
                   {bad.length > 0 && <span className="block font-semibold text-red-700">{bad.join(' · ')}</span>}
                 </span>
-                {profit[d.day] !== undefined && <b className={`shrink-0 text-[17px] tabular-nums ${profit[d.day] < 0 ? 'text-red-700' : 'text-emerald-800'}`}>{money(profit[d.day])}</b>}
+                {profit[d.day] !== undefined && <span className="shrink-0 text-right text-[13px] text-neutral-700"><b className={`block text-[17px] tabular-nums ${profit[d.day] < 0 ? 'text-red-700' : 'text-emerald-800'}`}>{money(profit[d.day])}</b>{wrote[d.day] ? `wrote ${rupee(wrote[d.day])}` : 'not written'}</span>}
                 <ChevronRight size={18} className="shrink-0 text-neutral-400" />
               </button>
             </li>

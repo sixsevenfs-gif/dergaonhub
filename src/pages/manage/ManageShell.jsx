@@ -22,6 +22,8 @@ import More, { PAGE_NAMES } from './More.jsx'
 import Guide from './Guide.jsx'
 import Products from './Products.jsx'
 import Hisaab from './Hisaab.jsx'
+import History from './History.jsx'
+import Notes from './Notes.jsx'
 import ManageSettings from './Settings.jsx'
 import Locked from './Locked.jsx'
 import Toast from './Toast.jsx'
@@ -35,6 +37,8 @@ const OWN = {
   '/admin/shops': [Shops, 'Restaurants'],
   '/admin/products': [Products, 'Grocery products'],
   '/admin/hisaab': [Hisaab, 'Hisaab'],
+  '/admin/history': [History, 'Order history'],
+  '/admin/notes': [Notes, 'Notes'],
   '/admin/settings': [ManageSettings, 'Settings'],
   '/admin/more': [More, 'More'],
   '/admin/guide': [Guide, 'How to run Jholzo'],
@@ -48,9 +52,9 @@ const TABS = [
   ['/admin/more', 'More', LayoutGrid],
 ]
 const tabOf = (p) => (p === '/admin' ? '/admin'
-  : p === '/admin/board' || /^\/admin\/(food\/)?orders\/./.test(p) ? '/admin/board'
+  : p === '/admin/board' || p === '/admin/history' || /^\/admin\/(food\/)?orders\/./.test(p) ? '/admin/board'
   : p === '/admin/shops' || /^\/admin\/food\/restaurants\/./.test(p) ? '/admin/shops'
-  : p.startsWith('/admin/products') ? '/admin/products' : p === '/admin/hisaab' ? '/admin/hisaab' : '/admin/more')
+  : p.startsWith('/admin/products') ? '/admin/products' : p === '/admin/hisaab' || p === '/admin/notes' ? '/admin/hisaab' : '/admin/more')
 
 function useOnline() {
   const [on, setOn] = useState(() => navigator.onLine !== false)

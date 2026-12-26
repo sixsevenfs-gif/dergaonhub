@@ -12,8 +12,7 @@ const GROUPS = [
     ['/admin/riders', 'Riders', 'Who is online, where they are, call or block'],
     ['/admin/summary', 'Cash and riders', 'Cash each rider holds, given back today'],
     ['/admin/riders/pay', 'Rider pay', 'What each rider earned and is owed'],
-    ['/admin/orders', 'All grocery orders', 'Older days, one by one'],
-    ['/admin/food/orders', 'All food orders', 'The last 7 days'],
+    ['/admin/history', 'Order history', 'Every food and grocery order: items, removed, cancelled, times'],
     ['/admin/delivery', 'Shopping list', 'What to buy for the day’s grocery orders'],
   ]],
   ['Food', [
@@ -36,7 +35,8 @@ const GROUPS = [
   ]],
   ['Money', [
     ['/admin/food/payouts', 'Pay restaurants', 'What each restaurant is owed'],
-    ['/admin/hisaab', 'Hisaab', 'Profit of each order, expenses, balance'],
+    ['/admin/hisaab', 'Hisaab', 'Write profit and expenses, company balance'],
+    ['/admin/notes', 'Notes', 'Anything important to remember'],
     ...(BOOKS_ON ? [['/admin/books/bills', 'Bills to pay', 'Supabase, SMS, WhatsApp, with their dates']] : []),
   ]],
   ['Settings', [
