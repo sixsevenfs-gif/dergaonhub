@@ -12,6 +12,7 @@ const GROUPS = [
     ['/admin/riders', 'Riders', 'Who is online, where they are, call or block'],
     ['/admin/summary', 'Cash and riders', 'Cash each rider holds, given back today'],
     ['/admin/riders/pay', 'Rider pay', 'What each rider earned and is owed'],
+    ['/admin/riders/times', 'Delivery times', 'How many minutes each order took, and which were late'],
     ['/admin/history', 'Order history', 'Every food and grocery order: items, removed, cancelled, times'],
     ['/admin/delivery', 'Shopping list', 'What to buy for the day’s grocery orders'],
   ]],

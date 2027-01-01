@@ -10,7 +10,8 @@ import { fmtClock, rupee } from '../../lib/format.js'
 import { toWa, waLink } from '../../lib/whatsapp.js'
 import { CONFIG } from '../../config.js'
 import { useManage } from './context.js'
-import { agoText, mapLink } from './liveOrders.js'
+import { agoText, isLate, mapLink } from './liveOrders.js'
+import { LateChip, useNow } from './Late.jsx'
 import { ErrorNote, Sheet, big, box, green, input, plain, red, small, toast, useRun } from './bits.jsx'
 
 const TABS = [['todo', 'New'], ['running', 'Running'], ['done', 'Delivered'], ['cancelled', 'Cancelled']]
@@ -29,6 +30,8 @@ export default function Board() {
   const of = (o) => kind === 'all' || o.kind === kind
   const list = (orders ?? []).filter((o) => o.group === tab && of(o))
   const count = (t) => (orders ?? []).filter((o) => o.group === t && of(o)).length
+  const now = useNow()
+  const late = (t) => (orders ?? []).filter((o) => o.group === t && of(o) && isLate(o, now)).length
   const nameOf = (o) => o.riderName || team.find((t) => t.user_id === o.rider)?.name || ''
 
   return (
@@ -38,6 +41,7 @@ export default function Board() {
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
             className={`flex min-h-12 flex-col items-center justify-center rounded-xl text-[13px] font-bold leading-tight ${tab === k ? 'bg-[#fff] text-[#14201a] shadow' : 'text-neutral-600'}`}>
             <span className={`text-[17px] ${k === 'todo' && count(k) ? 'text-[#d0211c]' : ''}`}>{count(k)}</span>{label}
+            {late(k) > 0 && <span className="mt-0.5 rounded-full bg-[#d0211c] px-2 text-[12px] leading-[18px] text-white">{late(k)} late</span>}
           </button>
         ))}
       </div>
@@ -51,14 +55,14 @@ export default function Board() {
       {!orders && !error && <p className="px-1 text-neutral-600">Loading…</p>}
       {orders && !list.length && <p className={`${box} p-8 text-center text-[15px] text-neutral-600`}>{EMPTY[tab]}</p>}
       <ul className="space-y-3">
-        {list.map((o) => <Card key={o.key} o={o} rider={nameOf(o)} team={team} store={store} place={(places ?? []).find((p) => p.id === o.restaurantId)} done={refresh} />)}
+        {list.map((o) => <Card key={o.key} o={o} now={now} rider={nameOf(o)} team={team} store={store} place={(places ?? []).find((p) => p.id === o.restaurantId)} done={refresh} />)}
       </ul>
       <Link to="/admin/history" className={plain}>Order history: every day, every order</Link>
     </div>
   )
 }
 
-function Card({ o, rider, team, store, place, done }) {
+function Card({ o, now, rider, team, store, place, done }) {
   const { busy, error, run } = useRun()
   const [sheet, setSheet] = useState('')      // '', 'rider', 'cancel', 'more', 'deliver'
   const food = o.kind === 'food'
@@ -97,7 +101,10 @@ function Card({ o, rider, team, store, place, done }) {
           <p>{o.items}</p>
           <p className="text-neutral-700"><b>{o.name}</b> · {o.place}{o.km != null && ` · ${o.km} km`}</p>
           {o.note && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[14px]">“{o.note}”</p>}
-          <p className="text-[13px] text-neutral-500">{open ? agoText(o.at) : fmtClock(o.at)}{rider && ` · Rider: ${rider}`}</p>
+          <div className="flex items-end justify-between gap-2 pt-1">
+            <p className="min-w-0 text-[14px] text-neutral-600">{open ? `Came ${agoText(o.at)}` : fmtClock(o.at)}{open && o.promiseAt && <> · deliver by <b>{fmtClock(o.promiseAt)}</b></>}{rider && <><br />Rider: {rider}</>}</p>
+            <LateChip o={o} now={now} />
+          </div>
         </div>
       </Link>
       <div className="space-y-2 p-4 pt-3">

@@ -13,6 +13,8 @@ import { RefundsCard } from '../admin/Refunds.jsx'
 import Bills from './Bills.jsx'
 import Numbers from './Numbers.jsx'
 import { useManage } from './context.js'
+import { isLate } from './liveOrders.js'
+import { LateChip, useNow } from './Late.jsx'
 import { ErrorNote, Sheet, Switch, Title, box, green, input, plain, red, toast, useRun } from './bits.jsx'
 
 // The first page of the phone panel: is the shop open, what needs doing now, and today's numbers.
@@ -26,10 +28,13 @@ export default function ManageHome() {
   const { data: recent = [], refresh: refreshRecent } = useData(() => adminListOrders({ since: today }), [today])
   useAutoRefresh(() => { refreshStore(); refreshStats(); refreshHelp(); refreshRecent() }, 60_000)
 
+  const now = useNow()
+  const late = (orders ?? []).filter((o) => isLate(o, now)).length
   const alone = (orders ?? []).filter((o) => o.alone).length
   const toCheck = recent.filter((o) => o.payment_method === 'upi_now' && o.status !== 'cancelled' && ['awaiting', 'verifying', 'failed'].includes(o.payment_status))
 
   const todo = [
+    late > 0 && ['#now', `${late} order${late > 1 ? 's are' : ' is'} late`, true],
     alone > 0 && ['/admin/board', `${alone} order${alone > 1 ? 's have' : ' has'} no rider yet`, true],
     toCheck.length > 0 && ['#pay', `${toCheck.length} UPI payment${toCheck.length > 1 ? 's' : ''} to check below`, true],
     help?.open > 0 && ['/admin/support', `${help.open} customer${help.open > 1 ? 's need' : ' needs'} help`, true],
@@ -58,6 +63,8 @@ export default function ManageHome() {
         )}
       </section>
 
+      <Ongoing orders={orders} now={now} />
+
       {toCheck.length > 0 && (
         <section id="pay" className="space-y-2 scroll-mt-24">
           <Title>UPI payments to check</Title>
@@ -81,6 +88,39 @@ export default function ManageHome() {
         </div>
       </section>
     </div>
+  )
+}
+
+/* ---------- orders that are not delivered yet ---------- */
+
+// The order that is most late first, then the one that must go next.
+function Ongoing({ orders, now }) {
+  const list = (orders ?? []).filter((o) => o.group === 'todo' || o.group === 'running')
+    .sort((a, b) => (a.promiseAt ?? '9').localeCompare(b.promiseAt ?? '9') || a.at.localeCompare(b.at))
+  return (
+    <section id="now" className="scroll-mt-24 space-y-2">
+      <Title right={<Link to="/admin/board" className="min-h-11 content-center text-[14px] font-semibold text-[#1f6b3a]">All orders</Link>}>Ongoing orders{list.length > 0 && ` · ${list.length}`}</Title>
+      {!orders ? <div className={`${box} h-20 animate-pulse`} /> : !list.length ? <p className={`${box} p-4 text-[16px] text-neutral-700`}>No order is open right now.</p> : (
+        <ul className={`${box} divide-y divide-black/5`}>
+          {list.map((o) => {
+            const Icon = o.kind === 'food' ? UtensilsCrossed : ShoppingBasket
+            return (
+              <li key={o.key}>
+                <Link to={o.page} className="flex items-start gap-3 px-4 py-3">
+                  <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl text-white ${o.kind === 'food' ? 'bg-[#d0211c]' : 'bg-[#1f6b3a]'}`}><Icon size={16} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2"><b className="truncate text-[16px]">{o.no}</b><LateChip o={o} now={now} /></span>
+                    <span className="mt-0.5 block text-[14px] text-neutral-700">{o.from} → {o.name}</span>
+                    <span className={`block text-[14px] font-semibold ${o.alone ? 'text-red-700' : 'text-[#14201a]'}`}>{o.stage}</span>
+                    {o.riderName && <span className="block text-[14px] text-neutral-600">Rider: {o.riderName}</span>}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 
