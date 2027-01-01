@@ -5,6 +5,7 @@ import ProductThumb from '../../components/ProductThumb.jsx'
 import { listCategories, listProductCosts, listProducts, setProductAvailable, setProductCost, updateProduct } from '../../lib/store.js'
 import { margin } from '../../lib/profit.js'
 import { matches, rupee } from '../../lib/format.js'
+import { cleanProductName } from '../../lib/productName.js'
 import { useData } from '../../lib/useData.js'
 import { ErrorNote, Sheet, Switch, box, green, input, plain, toast, useRun } from './bits.jsx'
 
@@ -12,7 +13,7 @@ const PAGE = 40
 const num = (v) => (v === '' || v == null ? null : Number(v))
 const tone = (n) => (n > 0 ? 'text-emerald-800' : 'text-red-700')
 
-// Grocery products on a phone: in stock or finished with one tap; tap the name for its prices and margin.
+// Grocery products on a phone: in stock or finished with one tap; tap the name for its name, prices and margin.
 export default function Products() {
   const { data: products, error, reload } = useData(() => listProducts({ includeHidden: true }))
   const { data: costs = {}, reload: reloadCosts } = useData(listProductCosts)
@@ -85,20 +86,22 @@ function Row({ p, cost, onOpen, done }) {
 }
 
 function Prices({ p, cost, onClose, done }) {
-  const [v, setV] = useState({ buy: cost == null ? '' : String(cost), sell: String(Number(p.price)), before: p.compare_price == null ? '' : String(Number(p.compare_price)) })
+  const [v, setV] = useState({ name: p.name, buy: cost == null ? '' : String(cost), sell: String(Number(p.price)), before: p.compare_price == null ? '' : String(Number(p.compare_price)) })
   const { busy, error, run } = useRun()
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value.replace(/[^0-9.]/g, '') })
   const buy = num(v.buy), sell = num(v.sell), before = num(v.before)
   const m = buy != null && sell > 0 ? margin(sell, buy) : null
   const save = async () => {
     const ok = await run(async () => {
+      const name = cleanProductName(v.name)
       if (!(sell > 0)) throw new Error('Write the selling price.')
       if (before != null && before <= sell) throw new Error('The crossed-out price must be higher than the selling price. Or leave it empty.')
-      if (sell !== Number(p.price) || before !== num(p.compare_price)) await updateProduct(p.id, { price: sell, compare_price: before })
+      const change = { ...(name !== p.name && { name }), ...((sell !== Number(p.price) || before !== num(p.compare_price)) && { price: sell, compare_price: before }) }
+      if (Object.keys(change).length) await updateProduct(p.id, change)
       if (buy !== (cost ?? null)) await setProductCost(p.id, v.buy)
       await done()
     })
-    if (ok) { toast(`${p.name}: prices saved`); onClose() }
+    if (ok) { toast(`${v.name.trim()}: saved`); onClose() }
   }
   const box2 = (k, label, hint) => (
     <label className="block"><span className="text-[14px] font-semibold text-neutral-700">{label}</span>
@@ -108,6 +111,8 @@ function Prices({ p, cost, onClose, done }) {
   return (
     <Sheet title={p.name} text={p.size} onClose={onClose}>
       <div className="space-y-3">
+        <label className="block"><span className="text-[14px] font-semibold text-neutral-700">Name customers see</span>
+          <input value={v.name} maxLength={80} onChange={(e) => setV({ ...v, name: e.target.value })} className={`${input} mt-1`} /></label>
         <div className="grid grid-cols-2 gap-3">{box2('buy', 'You buy at')}{box2('sell', 'You sell at')}</div>
         <p className={`rounded-2xl p-4 text-center ${!m ? 'bg-neutral-100' : m.rupees > 0 ? 'bg-emerald-50' : 'bg-red-50'}`} aria-live="polite">
           {m ? <><b className={`block text-[26px] leading-tight ${tone(m.rupees)}`}>{m.rupees < 0 ? 'Loss' : 'You earn'} {rupee(Math.abs(Math.round(m.rupees * 100) / 100))}</b><span className="text-[14px] text-neutral-700">on each one · margin {m.percent}%</span></> : <span className="text-[14px] text-neutral-700">Write both prices to see what you earn.</span>}
@@ -117,7 +122,7 @@ function Prices({ p, cost, onClose, done }) {
         </div>
         {box2('before', 'Crossed-out price (optional)', 'The old or MRP price, shown with a line through it.')}
         <ErrorNote text={error} />
-        <button type="button" disabled={busy} onClick={save} className={green}>{busy ? 'Saving…' : 'Save prices'}</button>
+        <button type="button" disabled={busy} onClick={save} className={green}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
     </Sheet>
   )

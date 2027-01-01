@@ -3,6 +3,7 @@
 import { supabase as sb } from './supabase.js'
 import { parseCSV } from './csv.js'
 import { cleanPhone, dateStr, matches, slotDate } from './format.js'
+import { cleanProductName } from './productName.js'
 import { packagingFee, validPoint } from './delivery.js'
 import { walletReport } from './walletReport.js'
 import { cartRows } from './carts.js'
@@ -95,7 +96,18 @@ export async function ownerOtpSend(phone) {
   const ok = await sb.rpc('owner_phone_ok', { p_phone: cleanPhone(phone) })
   if (ok.error) fail(/owner_phone_ok|schema cache|does not exist/i.test(ok.error.message) ? 'Run update 095 first.' : ok.error.message)
   if (ok.data !== true && !(await managerPhone(phone))) fail('This number can\'t open the Admin. Check the number, or ask the owner to add it.')
+  await leaveOtherLogin()
   return ownerOtp(phone)
+}
+
+// A shop's, rider's or team login (email + password) open in this browser is left first, on this browser only: the
+// owner must never be that shared login, or whoever else uses it would be the owner too (update 155).
+async function leaveOtherLogin() {
+  const { data } = await sb.auth.getSession()
+  if (!data.session?.user?.email) return
+  await sb.auth.signOut({ scope: 'local' })
+  ready = null
+  await session()
 }
 
 /** Login page: check the OTP; this login becomes the owner, every other owner login stops. */
@@ -275,6 +287,7 @@ export async function addProduct({ name, size, category_id, keywords, price }) {
 
 export async function updateProduct(id, patch) {
   const change = { updated_at: now() }
+  if ('name' in patch) change.name = cleanProductName(patch.name)
   if ('price' in patch) {
     if (!(Number(patch.price) > 0)) fail('Enter a valid price.')
     change.price = Number(patch.price)

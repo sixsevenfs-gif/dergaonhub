@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BadgePercent, CupSoda, Plus, Search, Star, Trash2, Upload } from 'lucide-react'
+import { BadgePercent, CupSoda, Pencil, Plus, Search, Star, Trash2, Upload } from 'lucide-react'
 import Field from '../../components/Field.jsx'
 import PhotoPicker from '../../components/PhotoPicker.jsx'
 import Toggle from '../../components/Toggle.jsx'
@@ -14,6 +14,40 @@ import ProductThumb from '../../components/ProductThumb.jsx'
 import { margin } from '../../lib/profit.js'
 
 const MAX_EXTRA_PHOTOS = 4 // besides the main photo
+
+// The name customers see: tap it, type, Save.
+function NameEdit({ product }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(product.name)
+  const [error, setError] = useState('')
+
+  const save = async (e) => {
+    e.preventDefault()
+    try {
+      if (value.trim() !== product.name) await updateProduct(product.id, { name: value })
+      setEditing(false)
+      setError('')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  if (!editing) {
+    return (
+      <button type="button" onClick={() => { setValue(product.name); setEditing(true) }} title="Change the name" className="flex items-start gap-1.5 text-left font-semibold leading-tight">
+        <span>{product.name}</span><Pencil size={13} aria-hidden="true" className="mt-0.5 shrink-0 text-neutral-400" />
+      </button>
+    )
+  }
+  return (
+    <form onSubmit={save} className="flex flex-wrap items-center gap-1">
+      <input autoFocus value={value} maxLength={80} onChange={(e) => setValue(e.target.value)} aria-label={`Name of ${product.name}`} className={`${lfieldBase} h-10 min-w-40 flex-1 px-2`} />
+      <button type="submit" className={`${lbtnDark} min-h-10 px-3 text-sm`}>Save</button>
+      <button type="button" onClick={() => { setEditing(false); setError('') }} className="min-h-10 px-1 text-xs text-neutral-500">Cancel</button>
+      {error && <span className="w-full text-xs text-red-600">{error}</span>}
+    </form>
+  )
+}
 
 // Price edit in two taps: tap the price, type, tap Save.
 function PriceEdit({ product }) {
@@ -401,7 +435,7 @@ function ProductEditor() {
           <div key={p.id} className={`${lcard} flex flex-wrap items-center gap-3 p-3 ${p.status !== 'active' ? 'opacity-50' : ''}`}>
             <PhotoPicker photoUrl={p.photo_url} onSave={(url) => setProductPhoto(p.id, url)} fallback={<CategoryIcon id={p.category_id} size={22} />} className="h-14 w-14" />
             <div className="min-w-32 flex-1">
-              <div className="font-semibold leading-tight">{p.name}</div>
+              <NameEdit product={p} />
               <div className="text-sm text-neutral-500">{p.size}</div>
               <div className="text-xs text-neutral-400">Updated {timeAgo(p.updated_at)}{p.status !== 'active' && ' · hidden from customers'}</div>
             </div>

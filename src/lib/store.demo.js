@@ -6,6 +6,7 @@ import { walletReport } from './walletReport.js'
 import { makeSeed } from './seed.js'
 import { qtyOf, slabMarkup, supplierPrice, unitOf } from './supplierPrice.js'
 import { addDays, cleanPhone, dateStr, lateDay, matches, rupee, slotDate } from './format.js'
+import { cleanProductName } from './productName.js'
 import { deliveryQuote, expressStatus, packagingFee, validPoint } from './delivery.js'
 import { parseCSV } from './csv.js'
 import { walletRules } from './wallet.js'
@@ -161,6 +162,7 @@ export async function addProduct({ name, size, category_id, keywords, price }) {
 
 export async function updateProduct(id, patch) {
   const p = productOrFail(id)
+  if ('name' in patch) p.name = cleanProductName(patch.name)
   if ('price' in patch) {
     if (!(Number(patch.price) > 0)) fail('Enter a valid price.')
     p.price = Number(patch.price)

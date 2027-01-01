@@ -48,11 +48,11 @@ export async function sellerSignIn(email, password) {
   const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
   if (error) throw new Error(/invalid login/i.test(error.message) ? 'Wrong email or password.' : error.message)
   const s = await sellerSession()
-  if (!s.shop) { await sb.auth.signOut(); throw new Error('This login is not a Jholzo shop.') }
+  if (!s.shop) { await sb.auth.signOut({ scope: 'local' }); throw new Error('This login is not a Jholzo shop.') }
   return s
 }
 export async function sellerSignOut() {
-  if (sb) await sb.auth.signOut()
+  if (sb) await sb.auth.signOut({ scope: 'local' })   // this phone only
 }
 
 /** { shop, items: [...], requests: [...] }. Null before update 142. */
@@ -60,11 +60,20 @@ export async function shopHome() {
   if (!sb) return structuredClone({ shop: demo.shop, items: demo.items, requests: demo.requests })
   const { data, error } = await sb.rpc('shop_home')
   if (error) { if (missing(error)) return null; throw new Error(error.message) }
-  return { ...data, items: data.items.map((i) => ({ ...i, mrp: num(i.mrp), cost: num(i.cost) })), requests: data.requests.map((r) => ({ ...r, mrp: num(r.mrp), cost: num(r.cost) })) }
+  return { ...data, items: data.items.map(item), requests: data.requests.map((r) => ({ ...r, mrp: num(r.mrp), cost: num(r.cost) })) }
 }
+const item = (i) => ({ ...i, mrp: num(i.mrp), cost: num(i.cost), ask_cost: num(i.ask_cost), ask_mrp: num(i.ask_mrp), refused_cost: num(i.refused_cost) })
+/** The shop's new price (and MRP): it waits for the owner's yes (update 155). True: waiting; false: it was the price already. */
 export async function shopSetCost(id, cost, mrp) {
-  if (!sb) return void Object.assign(demo.items.find((i) => i.id === id), { cost: Number(cost), mrp: mrp ? Number(mrp) : demo.items.find((i) => i.id === id).mrp, cost_at: new Date().toISOString() })
-  await rpc('shop_set_cost', { p_product: id, p_cost: Number(cost), p_mrp: mrp === '' || mrp == null ? null : Number(mrp) })
+  if (!sb) {
+    const i = demo.items.find((x) => x.id === id)
+    const newMrp = mrp && Number(mrp) !== i.mrp ? Number(mrp) : null
+    const same = Number(cost) === i.cost && newMrp == null
+    Object.assign(i, { ask_cost: same ? null : Number(cost), ask_mrp: same ? null : newMrp, ask_at: same ? null : new Date().toISOString(), refused_cost: null })
+    return !same
+  }
+  const r = await rpc('shop_set_cost', { p_product: id, p_cost: Number(cost), p_mrp: mrp === '' || mrp == null ? null : Number(mrp) })
+  return !!r?.waiting
 }
 export async function shopSetStock(id, inStock) {
   if (!sb) return void (demo.items.find((i) => i.id === id).in_stock = inStock)
@@ -115,13 +124,28 @@ export async function shopRequestItem({ file, name, size, mrp, cost, note, shop 
 
 export async function adminShopBoard(id = 'ranjit') {
   if (!sb) {
-    const items = demo.items.map((i) => ({ ...i, price: i.loose && i.cost ? demoRule(i.cost) : i.mrp ?? 50, compare: null, new: i.id === 'd1', rule: i.cost ? demoRule(i.cost) : null }))
-    return { shop: { id, name: demo.shop, markup: demo.markup, login: { email: 'six@gmail.com', last: new Date().toISOString() } }, items, requests: structuredClone(demo.requests), log: demo.rows,
+    const items = demo.items.map((i) => ({ ...i, price: i.loose && i.cost ? demoRule(i.cost) : i.mrp ?? 50, compare: null, new: false, ask_rule: i.loose && i.ask_cost ? demoRule(i.ask_cost) : null, rule: i.cost ? demoRule(i.cost) : null }))
+    return { may_decide: true, shop: { id, name: demo.shop, markup: demo.markup, login: { email: 'six@gmail.com', last: new Date().toISOString() } }, items, requests: structuredClone(demo.requests), log: demo.rows,
       categories: [['atta', 'Atta & Flour'], ['masala', 'Salt, Sugar & Masala'], ['snacks', 'Snacks & Biscuits'], ['daal', 'Daal'], ['vegetables', 'Fruits & Vegetables']].map(([i, n]) => ({ id: i, name: n })) }
   }
   const { data, error } = await sb.rpc('admin_shop_board', { p_shop: id })
   if (error) { if (missing(error)) return null; throw new Error(error.message) }
-  return { ...data, items: data.items.map((i) => ({ ...i, mrp: num(i.mrp), cost: num(i.cost) })), requests: data.requests.map((r) => ({ ...r, mrp: num(r.mrp), cost: num(r.cost) })) }
+  return { ...data, items: data.items.map(item), requests: data.requests.map((r) => ({ ...r, mrp: num(r.mrp), cost: num(r.cost) })) }
+}
+/** The owner's yes or no to a price the shop asked for (update 155). price: a new price for customers, or null to leave it. */
+export async function adminShopDecide(i, yes, price) {
+  if (!sb) {
+    const d = demo.items.find((x) => x.id === i.id)
+    Object.assign(d, yes ? { cost: d.ask_cost, mrp: d.ask_mrp ?? d.mrp, cost_at: new Date().toISOString() } : { refused_cost: d.ask_cost }, { ask_cost: null, ask_mrp: null, ask_at: null })
+    return
+  }
+  await rpc('admin_shop_decide', { p_product: i.id, p_yes: yes, p_cost: i.ask_cost, p_price: price == null || price === '' ? null : Number(price) })
+}
+/** Prices and new items waiting for the owner (0 before update 155). */
+export async function adminShopWaiting() {
+  if (!sb) return demo.items.filter((i) => i.ask_cost != null).length + demo.requests.filter((r) => r.status === 'waiting').length
+  const { data, error } = await sb.rpc('admin_shop_waiting')
+  return error ? 0 : data ?? 0
 }
 export async function adminShopApprove(r, f) {
   if (!sb) return void Object.assign(demo.requests.find((x) => x.id === r.id), { status: 'added' })

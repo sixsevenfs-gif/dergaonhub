@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Check, Copy, Eye, Inbox, Search, Store, Tag, Trash2, X } from 'lucide-react'
+import { Check, Copy, Inbox, Search, Store, Tag, Trash2, X } from 'lucide-react'
 import { lbtnDark, lbtnOutline, lcard, lfield } from '../../components/ui.js'
 import { useData } from '../../lib/useData.js'
 import { rupee, timeAgo } from '../../lib/format.js'
-import { adminShopApprove, adminShopBoard, adminShopItem, adminShopMarkup, adminShopReject, adminShopRemove, adminShopSeen } from '../../lib/shops.js'
+import { adminShopApprove, adminShopBoard, adminShopDecide, adminShopItem, adminShopMarkup, adminShopReject, adminShopRemove } from '../../lib/shops.js'
 import { NeedsUpdate } from './food/FoodBits.jsx'
 
-// Admin → Ranjit Store (update 142): what the shop sent (approve into the app or reject), the prices it changed (with
-// Jholzo's margin), and every item of the shop. Loose items follow the shop's price + the markup by themselves.
+// Admin → Ranjit Store (update 142): what the shop sent (approve into the app or reject), the new prices it asks for
+// (update 155: nothing changes before the owner's yes), and every item of the shop.
 const margin = (price, cost) => (price && cost ? `${rupee(price - cost)} · ${Math.round(((price - cost) / price) * 100)}%` : '—')
 
 export default function AdminShop() {
@@ -19,8 +19,8 @@ export default function AdminShop() {
   if (error) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>
   if (!data) return <p className="text-sm text-neutral-500">Loading…</p>
   const waiting = data.requests.filter((r) => r.status === 'waiting')
-  const changed = data.items.filter((i) => i.new)
-  const view = tab || (waiting.length ? 'requests' : changed.length ? 'changed' : 'items')
+  const asked = data.items.filter((i) => i.ask_cost != null)
+  const view = tab || (asked.length ? 'prices' : waiting.length ? 'requests' : 'items')
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -34,7 +34,7 @@ export default function AdminShop() {
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        {[['requests', 'Waiting', waiting.length, Inbox], ['changed', 'Price changed', changed.length, Tag], ['items', 'All items', data.items.length, Store]].map(([k, l, n, Icon]) => (
+        {[['prices', 'New prices', asked.length, Tag], ['requests', 'New items', waiting.length, Inbox], ['items', 'All items', data.items.length, Store]].map(([k, l, n, Icon]) => (
           <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={view === k}
             className={`${lcard} p-3 text-left ${view === k ? 'ring-2 ring-neutral-900' : ''}`}>
             <p className="flex items-center gap-1.5 text-xs font-bold text-neutral-500"><Icon size={14} /> {l}</p>
@@ -45,7 +45,7 @@ export default function AdminShop() {
 
       <Recent log={data.log} />
       {view === 'requests' && <Requests list={data.requests} categories={data.categories} markup={data.shop.markup} done={reload} />}
-      {view === 'changed' && <Changed list={changed} shop={data.shop} done={reload} />}
+      {view === 'prices' && <Asked list={asked} shop={data.shop} mayDecide={data.may_decide} done={reload} />}
       {view === 'items' && <AllItems list={data.items} shop={data.shop} done={reload} />}
     </div>
   )
@@ -111,17 +111,55 @@ function Request({ r, categories, markup, done }) {
   )
 }
 
-function Changed({ list, shop, done }) {
-  const [busy, setBusy] = useState(false)
-  if (!list.length) return <p className={`${lcard} p-5 text-center text-sm text-neutral-500`}>No new prices from the shop.</p>
+// Prices the shop asks for. Yes: it becomes what you pay the shop. No: everything stays as it was.
+function Asked({ list, shop, mayDecide, done }) {
+  if (!list.length) return <p className={`${lcard} p-5 text-center text-sm text-neutral-500`}>No new price from the shop. When it changes one, it waits here for your yes.</p>
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-neutral-500">The shop changed these prices. Packed items keep your price until you change it.</p>
-        <button type="button" disabled={busy} className={lbtnOutline} onClick={async () => { setBusy(true); await adminShopSeen(shop.id); await done(); setBusy(false) }}><Eye size={16} /> All seen</button>
-      </div>
-      <ul className="space-y-2">{list.map((i) => <Row key={i.id} i={i} shop={shop} done={done} />)}</ul>
+      <p className="text-sm text-neutral-600">{mayDecide === false ? 'Only the owner can say yes or no to these.' : 'Nothing has changed yet. A price changes only when you say yes.'}</p>
+      <ul className="space-y-2">{list.map((i) => <AskedRow key={`${i.id}-${i.ask_cost}-${i.ask_mrp}`} i={i} shop={shop} mayDecide={mayDecide !== false} done={done} />)}</ul>
     </div>
+  )
+}
+
+function AskedRow({ i, shop, mayDecide, done }) {
+  const [price, setPrice] = useState(String(Number(i.ask_rule ?? i.price)))
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const earn = Math.round((Number(price) - i.ask_cost) * 100) / 100
+  async function decide(yes) {
+    setBusy(true); setMsg('')
+    try { await adminShopDecide(i, yes, yes && Number(price) !== Number(i.price) ? price : yes && i.loose ? price : null); await done() } catch (e) { setMsg(e.message); setBusy(false) }
+  }
+  const line = (label, was, now) => (
+    <p className="flex items-baseline justify-between gap-3"><span className="text-neutral-600">{label}</span><span className="shrink-0">{was != null ? <span className="text-neutral-500">{rupee(was)}</span> : <span className="text-neutral-500">not written</span>} → <b className="text-base">{rupee(now)}</b></span></p>
+  )
+  return (
+    <li className={`${lcard} p-4`}>
+      <div className="flex items-center gap-3">
+        {i.photo ? <img src={i.photo} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-white object-contain" /> : <span className="h-14 w-14 shrink-0 rounded-lg bg-neutral-100" />}
+        <div className="min-w-0 flex-1">
+          <p className="font-bold leading-tight">{i.name}</p>
+          <p className="text-sm text-neutral-500">{i.size} · asked {timeAgo(i.ask_at)}</p>
+        </div>
+      </div>
+      <div className="mt-3 space-y-1 rounded-xl bg-neutral-50 p-3 text-sm">
+        {line(`You pay ${shop.name}`, i.cost, i.ask_cost)}
+        {i.ask_mrp != null && line('MRP on the pack', i.mrp, i.ask_mrp)}
+      </div>
+      {mayDecide && <>
+        <label className="mt-3 flex items-center justify-between gap-3 text-sm font-semibold">Customers pay
+          <span className="relative"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500">₹</span><input className={`${lfield} w-28 pl-7`} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, ''))} aria-label={`App price of ${i.name}`} /></span>
+        </label>
+        <p className="mt-1 text-xs text-neutral-500">{i.loose ? `Loose item: now ${rupee(i.price)}, the rule (+${shop.markup}%) gives ${rupee(i.ask_rule)}.` : `Now ${rupee(i.price)}. It stays so unless you write another price.`}</p>
+        <p className={`mt-2 rounded-xl p-2.5 text-center text-sm font-bold ${earn > 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`}>{earn > 0 ? `You earn ${rupee(earn)} on each one` : earn === 0 ? 'You earn nothing on this' : `You lose ${rupee(-earn)} on each one`}</p>
+        {msg && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm text-red-700">{msg}</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy} className={lbtnOutline} onClick={() => decide(false)}><X size={16} /> No</button>
+          <button type="button" disabled={busy || !(Number(price) > 0)} className={lbtnDark} onClick={() => decide(true)}><Check size={16} /> Yes, change</button>
+        </div>
+      </>}
+    </li>
   )
 }
 
@@ -181,7 +219,7 @@ function Row({ i, shop, done }) {
 }
 
 // What the shop did lately (update 143 adds "took" / "not theirs"), newest first.
-const SAID = { price: 'new price', stock: 'stock', request: 'sent a new item', added: 'you added', rejected: 'taken off', owner_price: 'your price', claim: 'said "mine"', unclaim: 'said "not mine"' }
+const SAID = { ask: 'asks for a new price', refused: 'you said no to', price: 'new price', stock: 'stock', request: 'sent a new item', added: 'you added', rejected: 'taken off', owner_price: 'your price', claim: 'said "mine"', unclaim: 'said "not mine"' }
 function Recent({ log }) {
   const [all, setAll] = useState(false)
   const list = (log ?? []).filter((l) => l.kind !== 'owner_price')
@@ -192,7 +230,7 @@ function Recent({ log }) {
       <ul className="mt-1 space-y-0.5 text-sm">
         {(all ? list : list.slice(0, 6)).map((l) => (
           <li key={l.id} className="flex gap-2"><span className="w-20 shrink-0 text-xs text-neutral-400">{timeAgo(l.at)}</span>
-            <span className="min-w-0"><b>{l.item}</b> · {SAID[l.kind] ?? l.kind}{l.kind === 'price' && l.new_value != null ? ` ${rupee(l.new_value)}${l.old_value != null ? ` (was ${rupee(l.old_value)})` : ''}` : ''}{l.kind === 'stock' ? (l.in_stock ? ': in stock' : ': finished') : ''}</span></li>
+            <span className="min-w-0"><b>{l.item}</b> · {SAID[l.kind] ?? l.kind}{['price', 'ask', 'refused'].includes(l.kind) && l.new_value != null ? ` ${rupee(l.new_value)}${l.old_value != null ? ` (was ${rupee(l.old_value)})` : ''}` : ''}{l.kind === 'stock' ? (l.in_stock ? ': in stock' : ': finished') : ''}</span></li>
         ))}
       </ul>
       {list.length > 6 && <button type="button" onClick={() => setAll(!all)} className="mt-1 text-xs font-semibold text-neutral-600 underline">{all ? 'Less' : `All ${list.length}`}</button>}

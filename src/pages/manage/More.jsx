@@ -22,7 +22,7 @@ const GROUPS = [
     ['/admin/food/requests', 'Dish requests', 'Dishes customers asked for'],
   ]],
   ['Grocery', [
-    ['/admin/products', 'Products', 'Buying price, selling price, margin, stock'],
+    ['/admin/products', 'Products', 'Name, buying price, selling price, margin, stock'],
     ['/admin/products-full', 'Add a product', 'New items, photos, offers, popular items'],
     ['/admin/top-items', 'Top items', 'What sells most'],
     ['/admin/sabzi', 'Sabzi supplier', 'Vegetable rates and stock'],

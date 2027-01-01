@@ -17,7 +17,7 @@ const TROUBLE = [
   ['How much did I earn', <>{go('/admin', 'Home')} shows the orders, markup, delivery and packaging charges of any day. {go('/admin/books/day', 'Day book')} shows each order: its bill, what the restaurant gets and what is left. Write the profit there. To add it to the company balance, write it in {go('/admin/books/balance', 'Balance')} → Profit instead, not in both.</>],
   ['Home says “Payments to make”', <>Talk to the owner once, pay it, then tap Open → “It is paid”. If Supabase is not paid, the whole app stops. All dates are in {go('/admin/books/bills', 'Bills to pay')}.</>],
   ['Customers do not get the login SMS', <>The SMS balance (MSG91) is over. Recharge it, then in {go('/admin/settings', 'Settings')} type the new count, save, and turn Login SMS on.</>],
-  ['A price is wrong or the shop’s price went up', <>{go('/admin/products', 'Products')}: tap the item, write what you buy and sell it at. You see what you earn before you save.</>],
+  ['A name or a price is wrong, or the shop’s price went up', <>{go('/admin/products', 'Products')}: tap the item, correct its name, write what you buy and sell it at. You see what you earn before you save.</>],
   ['A rider leaves', <>{go('/admin/settings', 'Settings')}, Riders: turn them off. A new rider needs a login from the owner first.</>],
 ]
 

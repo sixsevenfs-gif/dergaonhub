@@ -6,7 +6,7 @@ import { rupee, timeAgo } from '../../lib/format.js'
 import { sellerSession, sellerSignIn, sellerSignOut, shopCatalog, shopClaim, shopHome, shopRequestItem, shopSetCost, shopSetStock, shopUnclaim } from '../../lib/shops.js'
 import { DEMO_MODE } from '../../config.js'
 
-// jholzo.com/seller (update 142): a grocery shop's phone page. It writes what it charges Jholzo for each item, marks
+// jholzo.com/seller (update 142): a grocery shop's phone page. It writes what it charges Jholzo for each item (the owner says yes first, update 155), marks
 // items in or out of stock and sends new items with a photo. It never sees Jholzo's own price. Same look as the
 // restaurant page: cream page, deep green.
 const PAGE = 'mx-auto min-h-screen max-w-md px-4 pb-28 pt-4 font-ui text-[#0f2e1e]'
@@ -54,7 +54,7 @@ function Login({ onDone, problem }) {
       <section className="mt-4 overflow-hidden rounded-[28px] bg-[#21602f] p-5 text-white shadow-[0_10px_24px_rgb(60_40_10/0.18)]">
         <p className="flex items-center gap-2 text-sm font-bold text-[#fff5e6]"><Store size={18} /> For Jholzo shops</p>
         <h1 className="mt-1 text-[28px] font-black leading-[1.1]">Your prices, your stock</h1>
-        <p className="mt-2 text-[15px] text-[#fff5e6]">Tell Jholzo your price, mark what is finished, and add new items with a photo.</p>
+        <p className="mt-2 text-[15px] text-[#fff5e6]">Send Jholzo your price, mark what is finished, and add new items with a photo.</p>
       </section>
       <form onSubmit={submit} className={`${CARD} mt-5 space-y-3 p-5`}>
         <h2 className="text-xl font-black">Log in</h2>
@@ -195,6 +195,8 @@ function Items({ items, onSaved }) {
                       <span className={`mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[15px] font-black ${i.cost == null ? 'bg-amber-100 text-amber-900' : 'bg-[#e1efd9] text-[#14532d]'}`}>
                         {i.cost == null ? 'Add your price' : `You give ${money(i.cost)}`} <ChevronRight size={15} />
                       </span>
+                      {i.ask_cost != null && <span className="mt-1 flex items-center gap-1 text-[13px] font-bold text-[#8a4b00]"><Clock size={14} className="shrink-0" /> {money(i.ask_cost)}: waiting for Jholzo</span>}
+                      {i.ask_cost == null && i.refused_cost != null && <span className="mt-1 block text-[13px] font-bold text-[#b80000]">Jholzo said no to {money(i.refused_cost)}</span>}
                     </span>
                   </button>
                   <button type="button" disabled={busy === i.id} onClick={() => stock(i)} aria-pressed={i.in_stock} aria-label={`${i.name}: ${i.in_stock ? 'in stock, tap when finished' : 'finished, tap when in stock'}`}
@@ -216,8 +218,8 @@ function Items({ items, onSaved }) {
 
 // The shop's price for one item, with − / + and the MRP printed on the pack.
 function PriceSheet({ item, onClose, onSaved }) {
-  const [cost, setCost] = useState(item.cost != null ? String(item.cost) : '')
-  const [mrp, setMrp] = useState(item.mrp != null ? String(item.mrp) : '')
+  const [cost, setCost] = useState(String(item.ask_cost ?? item.cost ?? ''))
+  const [mrp, setMrp] = useState(String(item.ask_mrp ?? item.mrp ?? ''))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const input = useRef(null)
@@ -229,8 +231,8 @@ function PriceSheet({ item, onClose, onSaved }) {
     if (mrp && Number(cost) > Number(mrp)) return setErr('Your price can\'t be more than the MRP.')
     setBusy(true)
     try {
-      await shopSetCost(item.id, cost, item.loose ? null : mrp)
-      onSaved(`${item.name}: ${rupee(Number(cost))} saved`)
+      const waiting = await shopSetCost(item.id, cost, item.loose ? null : mrp)
+      onSaved(waiting ? 'Sent to Jholzo. It changes after their yes' : `${item.name}: no change`)
     } catch (e) {
       setErr(e.message)
       setBusy(false)
@@ -261,7 +263,8 @@ function PriceSheet({ item, onClose, onSaved }) {
         </label>
       )}
       {err && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
-      <button type="button" disabled={busy} onClick={save} className={GREEN_BTN}><Check size={22} /> {busy ? 'Saving…' : 'Save price'}</button>
+      <button type="button" disabled={busy} onClick={save} className={GREEN_BTN}><Send size={20} /> {busy ? 'Sending…' : 'Send to Jholzo'}</button>
+      <p className={`text-center text-[14px] ${GREY}`}>The new price starts after Jholzo says yes.</p>
       <NotMine item={item} onDone={onSaved} />
     </Sheet>
   )

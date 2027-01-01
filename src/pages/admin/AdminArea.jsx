@@ -10,6 +10,7 @@ import { foodNewCount } from '../../lib/foodAdmin.js'
 import { foodRequestsWaiting, restaurantApplicationsWaiting } from '../../lib/foodRequests.js'
 import { supportCounts } from '../../lib/support.js'
 import { riderApplicationsWaiting } from '../../lib/riderDesk.js'
+import { adminShopWaiting } from '../../lib/shops.js'
 import { useData } from '../../lib/useData.js'
 import { useLiveCheck } from '../../lib/useLiveCheck.js'
 import { RoleContext, VIEWER_PAGES, useRole, viewerMayOpen } from '../../lib/role.js'
@@ -50,7 +51,7 @@ const NAV = {
     ['/admin/waitlist', 'Waitlist', 'waitlist', ListChecks],
     ['/admin/survey', 'Wholesale prices', null, ScanBarcode],
     ['/admin/sabzi', 'Sabzi supplier', null, Carrot],
-    ['/admin/shop/ranjit', 'Ranjit Store', null, Store],
+    ['/admin/shop/ranjit', 'Ranjit Store', 'shopWaiting', Store],
     ['/admin/approvals', 'Approvals', 'approvals', ClipboardCheck],
     ['/admin/delete-orders', 'Delete orders', null, Trash2],
   ],
@@ -230,6 +231,12 @@ function AdminShell({ email, role }) {
   const { data: foodReq, refresh: refreshFoodReq } = useData(foodRequestsWaiting)
   const { data: foodApps, refresh: refreshFoodApps } = useData(restaurantApplicationsWaiting)
   const { data: riderApps, refresh: refreshRiderApps } = useData(riderApplicationsWaiting)
+  // Update 155: prices and new items the shop sent, waiting for the owner's yes.
+  const { data: shopWaiting, refresh: refreshShop } = useData(() => (role === 'owner' ? adminShopWaiting() : Promise.resolve(0)), [role])
+  useEffect(() => {
+    const t = setInterval(() => document.visibilityState === 'visible' && refreshShop(), 60_000)
+    return () => clearInterval(t)
+  }, [refreshShop])
   // New food orders and help requests show on the switch from any page; checked every 20 seconds while the
   // tab is open.
   useEffect(() => {
@@ -255,7 +262,7 @@ function AdminShell({ email, role }) {
   // Any page change closes the pages sheet.
   useEffect(() => setSheet(false), [pathname])
 
-  const counts = { ...stats, newFood: newFood ?? 0, foodRequests: foodReq ?? 0, foodApps: foodApps ?? 0, riderApps: riderApps ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
+  const counts = { ...stats, newFood: newFood ?? 0, foodRequests: foodReq ?? 0, foodApps: foodApps ?? 0, riderApps: riderApps ?? 0, shopWaiting: shopWaiting ?? 0, supportOpen: support?.open ?? 0, approvals: approvals ?? 0 }
   const allowed = ([to]) => !hiddenHere(to) && (role === 'owner' || (role === 'viewer' ? VIEWER_PAGES.includes(to) : !OWNER_ONLY.includes(to)))
   const sections = SECTIONS.filter(([key]) => NAV[key].some(allowed))
   const section = sectionOf(pathname)
@@ -434,7 +441,7 @@ function SectionHero({ section, counts, allowed }) {
   const h = new Date().getHours()
   const hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   const chips = {
-    grocery: [['/admin/orders', counts.newOrders, 'new orders', ClipboardList], ['/admin/products', counts.outOfStock, 'out of stock', Package], ['/admin/complaints', counts.openComplaints, 'complaints', MessageSquareWarning]],
+    grocery: [['/admin/orders', counts.newOrders, 'new orders', ClipboardList], ['/admin/products', counts.outOfStock, 'out of stock', Package], ['/admin/shop/ranjit', counts.shopWaiting, 'waiting from Ranjit Store', Store], ['/admin/complaints', counts.openComplaints, 'complaints', MessageSquareWarning]],
     food: [['/admin/food/orders', counts.newFood, 'new food orders', ClipboardList], ['/admin/food/requests', counts.foodRequests, 'dish requests', Inbox], ['/admin/food/applications', counts.foodApps, 'new restaurants', Store]],
     support: [['/admin/support', counts.supportOpen, 'open requests', Inbox], ['/admin/complaints', counts.openComplaints, 'website complaints', MessageSquareWarning]],
     join: [['/admin/join', counts.riderApps, 'riders waiting', Bike], ['/admin/join/restaurants', counts.foodApps, 'restaurants waiting', Store]],
