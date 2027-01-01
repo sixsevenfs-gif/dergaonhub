@@ -11,6 +11,7 @@ import { listTeam } from '../../../lib/store.js'
 import { rupee } from '../../../lib/format.js'
 import { toWa, waLink } from '../../../lib/whatsapp.js'
 import { assignFoodRider, foodOrder, foodRestaurants, foodStageText, setFoodStatus, whenText } from '../../../lib/foodAdmin.js'
+import { inPanel } from '../../../lib/manager.js'
 import { FoodStatus } from './FoodBits.jsx'
 import FoodDeleteDialog from './FoodDeleteDialog.jsx'
 
@@ -32,6 +33,9 @@ export default function FoodOrderDetail() {
   const [other, setOther] = useState('')
   const [deleting, setDeleting] = useState(false)
   const navigate = useNavigate()
+
+  // In the manager's panel a step of the rider's is asked once more: a wrong tap on a phone is easy.
+  const sure = (what) => !inPanel() || window.confirm(`${o.order_number}: ${what}?`)
 
   if (error) return <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error.message}</p>
   if (o === undefined) return <p className="text-sm text-neutral-500">Loading…</p>
@@ -153,8 +157,8 @@ export default function FoodOrderDetail() {
       {open && <p className="text-xs text-neutral-500">The rider does these steps on the rider page. Use them here only when a rider can't (no internet, phone off).</p>}
       <div className="flex flex-wrap gap-2">
         {o.status === 'placed' && <button type="button" disabled={busy} onClick={() => run(() => setFoodStatus(o.id, 'confirmed'))} className={lbtnOutline}>I called: restaurant has it</button>}
-        {o.status === 'confirmed' && <button type="button" disabled={busy} onClick={() => run(() => setFoodStatus(o.id, 'picked'))} className={lbtnOutline}>Picked up from restaurant</button>}
-        {(o.status === 'confirmed' || o.status === 'picked') && <button type="button" disabled={busy} onClick={() => run(() => setFoodStatus(o.id, 'delivered'))} className={lbtnOutline}>Delivered</button>}
+        {o.status === 'confirmed' && <button type="button" disabled={busy} onClick={() => sure('picked up from the restaurant') && run(() => setFoodStatus(o.id, 'picked'))} className={lbtnOutline}>Picked up from restaurant</button>}
+        {(o.status === 'confirmed' || o.status === 'picked') && <button type="button" disabled={busy} onClick={() => sure('delivered to the customer') && run(() => setFoodStatus(o.id, 'delivered'))} className={lbtnOutline}>Delivered</button>}
         {open && !cancelling && <button type="button" disabled={busy} onClick={() => setCancelling(true)} className={lbtnDanger}>Cancel order</button>}
         {isOwner && !open && <button type="button" disabled={busy} onClick={() => run(() => setFoodStatus(o.id, 'confirmed'))} className={lbtnOutline}>Undo: back to Preparing</button>}
       </div>

@@ -64,7 +64,7 @@ export default function Board() {
 
 function Card({ o, now, rider, team, store, place, done }) {
   const { busy, error, run } = useRun()
-  const [sheet, setSheet] = useState('')      // '', 'rider', 'cancel', 'more', 'deliver'
+  const [sheet, setSheet] = useState('')      // '', 'rider', 'cancel', 'more', 'step', 'deliver'
   const food = o.kind === 'food'
   const open = o.group === 'todo' || o.group === 'running'
   const map = mapLink(o)
@@ -77,13 +77,16 @@ function Card({ o, now, rider, team, store, place, done }) {
     : o.unpaid ? { label: 'Check the UPI payment', to: o.page }
     : o.alone && (food || o.status !== 'placed') ? { label: 'Give to a rider', on: () => setSheet('rider') }
     : food && o.status === 'placed' ? { label: 'Restaurant has the order', on: () => act(() => setFoodStatus(o.id, 'confirmed'), `${o.no}: preparing`) }
-    : food && o.status === 'confirmed' ? { label: 'Picked up from restaurant', on: () => act(() => setFoodStatus(o.id, 'picked'), `${o.no}: on the way`) }
     : !food && o.status === 'placed' ? { label: 'Confirm order', on: () => act(() => confirmOrder(o.id), `${o.no} confirmed`) }
-    : !food && o.group === 'todo' ? { label: 'On the way', on: () => act(async () => {
+    : null
+  // What the rider does in the Partner app. Here only inside More, and asked once more, so a wrong tap changes nothing.
+  const step = !open || next ? null
+    : food && o.status === 'confirmed' ? { label: 'Mark as picked up', title: `${o.no} picked up?`, yes: 'Yes, picked up', go: () => setFoodStatus(o.id, 'picked') }
+    : !food && o.group === 'todo' ? { label: 'Mark as on the way', title: `${o.no} on the way?`, yes: 'Yes, on the way', go: async () => {
         await setDispatch(o.id, 'on_the_way')
         if (store?.whatsapp_auto) await sendAutoMessage({ orderId: o.id, kind: 'on_the_way' }).catch(() => {})
-      }, `${o.no}: on the way`) }
-    : { label: 'Delivered', on: () => setSheet('deliver') }
+      } }
+    : { label: 'Mark as delivered', deliver: true }
 
   return (
     <li className={`${box} overflow-hidden ${o.alone ? 'ring-2 ring-[#d0211c]' : ''}`}>
@@ -126,12 +129,21 @@ function Card({ o, now, rider, team, store, place, done }) {
             {open && <button type="button" onClick={() => setSheet('rider')} className={plain}><Bike size={18} /> {o.rider ? 'Change the rider' : 'Give to a rider'}</button>}
             <a href={waLink(toWa(o.phone))} target="_blank" rel="noreferrer" className={plain}><WhatsAppIcon size={18} /> WhatsApp the customer</a>
             <Link to={o.page} className={plain}>Open the whole order <ChevronRight size={18} /></Link>
+            {step && <button type="button" onClick={() => setSheet(step.deliver ? 'deliver' : 'step')} className={plain}><Check size={18} /> {step.label}</button>}
             {open && <button type="button" onClick={() => setSheet('cancel')} className={`${big} border border-red-200 bg-[#fff] text-red-700`}>Cancel this order</button>}
           </div>
         </Sheet>
       )}
       {sheet === 'rider' && <RiderSheet o={o} team={team} onClose={() => setSheet('')} pick={async (id, name) => { setSheet(''); await act(() => (food ? assignFoodRider(o.id, id) : assignRider(o.id, id)), id ? `${o.no} given to ${name}` : `${o.no}: rider removed`) }} />}
       {sheet === 'cancel' && <CancelSheet o={o} onClose={() => setSheet('')} go={(reason) => (food ? setFoodStatus(o.id, 'cancelled', reason) : cancelOrder(o.id, reason))} done={async () => { setSheet(''); await done(); toast(`${o.no} cancelled`) }} />}
+      {sheet === 'step' && step?.go && (
+        <Sheet title={step.title} text={riderDoes(rider)} onClose={() => setSheet('')}>
+          <div className="space-y-2">
+            <button type="button" disabled={busy} onClick={() => { setSheet(''); act(step.go, `${o.no}: on the way`) }} className={green}><Check size={19} /> {step.yes}</button>
+            <button type="button" onClick={() => setSheet('')} className={plain}>Not yet</button>
+          </div>
+        </Sheet>
+      )}
       {sheet === 'deliver' && <DeliverSheet o={o} rider={rider} onClose={() => setSheet('')} go={async (cash) => {
         if (food) await setFoodStatus(o.id, 'delivered')
         else {
@@ -145,6 +157,8 @@ function Card({ o, now, rider, team, store, place, done }) {
     </li>
   )
 }
+
+const riderDoes = (rider) => (rider ? `${rider} does this in the Partner app. Do it here only when they can't.` : '')
 
 function RiderSheet({ o, team, onClose, pick }) {
   const { data: live } = useData(() => ridersBoard().catch(() => []))
@@ -204,7 +218,7 @@ function DeliverSheet({ o, rider, onClose, go }) {
   const { busy, error, run } = useRun()
   const askCash = o.kind === 'grocery' && o.pay === 'Cash'
   return (
-    <Sheet title={`${o.no} delivered?`} text={rider ? `${rider} does this in the Partner app. Do it here only when they can't.` : 'Do this only after the customer has the order.'} onClose={onClose}>
+    <Sheet title={`${o.no} delivered?`} text={riderDoes(rider) || 'Do this only after the customer has the order.'} onClose={onClose}>
       {askCash && (
         <label className="block">
           <span className="text-[14px] font-semibold text-neutral-700">Cash taken (₹)</span>
